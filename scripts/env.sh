@@ -8,5 +8,5 @@ export ADB="$ANDROID_HOME/platform-tools/adb"  # make scrcpy use the SDK adb, av
 # Wireless debugging shows the phone twice (mDNS name + ip:port); pin to the ip:port entry.
 if [ -z "$ANDROID_SERIAL" ]; then
   _s="$("$ADB" devices 2>/dev/null | awk '/^[0-9.]+:[0-9]+[ \t]+device$/{print $1; exit}')"
-  [ -n "$_s" ] && export ANDROID_SERIAL="$_s"
+  if [ -n "$_s" ]; then export ANDROID_SERIAL="$_s"; fi  # not &&: a false one here ends scripts that use set -e
 fi

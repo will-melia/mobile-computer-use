@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.mobileskydive.app"
-        minSdk = 29
+        minSdk = 33
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
@@ -27,6 +27,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.12.0")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
+    implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }

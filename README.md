@@ -2,36 +2,55 @@
 
 # mobileSkydive
 
-A tool for controlling an Android phone from Claude Code on the desktop, through the `scripts/` below (adb + scrcpy).
-Includes a minimal Kotlin / Jetpack Compose app. Created in [T3 Code](https://t3.codes).
+Lets Claude Code on your Mac control your Android phone: read the screen, tap, type, swipe and open apps.
+It runs on the phone itself, as an accessibility service with an MCP server inside, and is reached over your Wi-Fi.
+No USB debugging, wireless debugging, cloud or root. Created in [T3 Code](https://t3.codes).
 
-## Dev loop (real phone)
+```
+Claude Code --stdio--> scripts/mcp.sh on the Mac --encrypted, over Wi-Fi--> mobileSkydive app on the phone
+```
+
+## Set up
+1. Install the app on the phone: `./scripts/run.sh`. Only this step needs USB or wireless debugging; turn it off afterwards.
+2. In the app, tap **Open Accessibility settings** and switch mobileSkydive on.
+3. In the app, tap **Pair a computer**. On the Mac run `./scripts/pair.sh` and type the code.
+   If the phone is not found, add the address shown in the app: `./scripts/pair.sh 192.168.1.20`.
+4. Register it with Claude Code, once for every project: `claude mcp add -s user phone -- "$PWD/scripts/mcp.sh"`
+
+Then just ask, e.g. "open Settings on my phone and tell me the Android version".
+`./scripts/mcp.sh status` says whether the phone can be reached. Needs only Python 3.9 or newer on the Mac.
+
+**To stop it:** press Stop on the "Claude is using this phone" notification, or use the switch in the app.
+
+## How it behaves
+Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, `open_app`, `open_url`, `list_apps`,
+`wait_for`, `release`.
+
+- **Approval:** `tap` refuses buttons that look like send, pay, delete and so on. `tap_sensitive` does those and asks you
+  every time, even in bypass mode. Buttons are recognised by their label or id, so an unlabelled one can slip through.
+- **Blocked apps:** the screens of banking, payment, password and code apps are never shown. Edit the list in the app.
+  Claude cannot see or use the mobileSkydive app itself. **But their notifications are not blocked:** Android does not say
+  which app a notification belongs to, so if Claude opens the notifications it can read, say, a code from your bank.
+- **Passwords:** it does not type into password fields. If the phone is locked with a PIN, you have to unlock it.
+- **Connection:** encrypted, and only computers you paired can connect, from the local network. The Mac recognises the
+  phone by its certificate and finds it again when its address changes. The Mac's access token is in `~/.config/mobileskydive/phone.json`:
+  anyone with that file and on your Wi-Fi can control the phone. Remove a computer in the app to cut it off.
+- **Privacy:** what is on the phone screen goes to Anthropic as part of the chat.
+- **Limits:** apps can forbid screenshots; those come back black, but their text can often still be read.
+
+## The code
+- `app/`: `PhoneTools` (the tools), `PhoneReader` and `Screen` (what Claude sees), `Rules` (what it may not do),
+  `PhoneServer`, `HttpServer` and `Mcp` (the server), `Pairing`, `PhoneService` (ties it together).
+- `scripts/phone_bridge.py`: the Mac side.
+- Tests, no phone needed: `./gradlew :app:testDebugUnitTest` and `uv run tests/test_bridge.py`.
+- Keep `targetSdk` at 36: from 37 Android refuses connections from the local network until the user grants a permission.
+
+## Changing the app (real phone)
 1. Phone: Settings > About phone > tap *Build number* 7x > Developer options > enable **USB debugging** (and **Wireless debugging** if you want no cable).
 2. Plug in via USB and accept the "Allow USB debugging" prompt.
 3. `./scripts/phone.sh`  mirror the phone on the Mac (scrcpy)
 4. `./scripts/run.sh`    build + install + launch on the phone
-5. `./scripts/shot.sh`   screenshot to `.screens/latest.png` (this is how Claude sees the app)
-
-## Claude Code MCP server
-Lets Claude Code use the phone directly: just ask, e.g. "open Settings on my phone and tell me the Android version".
-Needs [uv](https://docs.astral.sh/uv/). Register it once, for every project:
-
-```
-claude mcp add -s user phone -- "$PWD/scripts/mcp.sh"
-```
-Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `press`, `open_app`, `wait_for`, `release`.
-Code: `scripts/phone_mcp.py` (the tools) and `scripts/phone.py` (adb and the safety rules).
-Tests, no phone needed: `uv run tests/test_phone.py`. After changing the code, reconnect with `/mcp` or start a new session.
-
-- **Approval:** `tap` refuses buttons that look like send, pay, delete and so on. `tap_sensitive` does those and asks you
-  every time, even in bypass mode. Buttons are recognised by their label or id, so an unlabelled one can slip through.
-- **Blocked apps:** banking, payment, password and code apps are never shown or opened.
-  Add more in `~/.config/mobileskydive/blocked-apps`, part of a package name per line.
-- **Passwords:** it does not type into password fields, and Claude never sees the PIN.
-- **Privacy:** what is on the phone screen goes to Anthropic as part of the chat.
-- **Limits:** typing is plain ASCII. Screens that keep updating take about 11s and can only be used by screenshot.
-
-The server takes the phone lock below by itself and lets go after 60s idle, or on `release`.
+5. `./scripts/shot.sh`   screenshot to `.screens/latest.png` (how Claude sees the app while developing it)
 
 ## Devices
 Emulator (`./scripts/emu.sh`) is available but heavy on this Mac and has no Google Maps.
@@ -39,6 +58,7 @@ Keep only ONE device connected, or set `ANDROID_SERIAL=<serial>`.
 
 ## Multiple agents / worktrees sharing the phone
 There is one phone and one app ID, so installs from different worktrees would overwrite each other.
+The MCP server takes the same lock by itself and lets go after 60s idle, or on `release`.
 **Never call `run.sh` / `adb` against the phone directly from an agent. Go through the lock:**
 
 ```

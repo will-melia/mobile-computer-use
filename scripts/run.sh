@@ -4,6 +4,6 @@ set -e
 . "$(dirname "$0")/env.sh"
 cd "$PROJECT_DIR"
 ./gradlew -q :app:installDebug
-adb shell am force-stop $APP_ID
+# No force-stop: installing restarts the app anyway, and a force-stop switches its accessibility service off.
 adb shell am start -n $APP_ID/.MainActivity >/dev/null
 echo "launched $APP_ID"
