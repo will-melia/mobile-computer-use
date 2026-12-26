@@ -1,11 +1,13 @@
-"""Connects Claude Code to the phone. Standard library only, so any Python from 3.9 up can run it.
+"""Connects Claude Code and Muse to the phone. Standard library only, so any Python from 3.9 up can run it.
 
   phone_bridge.py              MCP server on stdin/stdout (Claude Code starts it through mcp.sh)
   phone_bridge.py pair [addr]  pair this computer with the phone, once (see pair.sh)
   phone_bridge.py status       is the phone paired and reachable?
+  phone_bridge.py tool ...     do one thing on the phone and stop, for Muse (see muse.sh)
 
 The tools themselves live in the app on the phone; this only passes messages on, over TLS with a pinned certificate.
 """
+import base64
 import contextlib
 import hashlib
 import hmac
@@ -35,8 +37,10 @@ CONFIG = CONFIG_DIR / "phone.json"
 CACHE = CONFIG_DIR / "cache.json"  # the last initialize and tools/list answers, for when the phone is off
 LOCK_DIR = Path(os.environ.get("PHONE_LOCK_DIR") or Path.home() / ".cache/mobileskydive/phone.lock")
 LOG_DIR = Path(os.environ.get("PHONE_LOG_DIR") or Path.home() / ".local/state/mobileskydive/steps")
+SHOTS = Path(os.environ.get("PHONE_SHOT_DIR") or Path.home() / "Muse/phone")  # Muse can read files in ~/Muse
 LOGGING = os.environ.get("PHONE_LOG") != "off"
 PAIR = shlex.quote(str(SCRIPTS / "pair.sh"))
+MUSE = shlex.quote(str(SCRIPTS / "muse.sh"))
 
 PORT = 8722
 SERVICE = "_mobileskydive._tcp"
@@ -52,6 +56,7 @@ MAX_IDLE = 20        # reopen a connection idle for longer; the phone closes it 
 LOCK_WAIT = 20       # seconds to wait for another agent before saying "busy"
 IDLE_RELEASE = 60    # seconds without a call before the phone lock is let go
 KEEP_LOGS = 30       # days
+ASK_FOR = 60         # seconds to wait for the user to approve something for Muse
 
 
 class BridgeError(Exception):
@@ -315,6 +320,8 @@ class Phone:
 class Lock:
     """Same machine-wide lock as on-phone.sh: a directory holding '<pid> <who>'."""
 
+    who = "Claude Code phone MCP"
+
     def __init__(self, path=LOCK_DIR):
         self.path, self.held = Path(path), False
         self.mutex = threading.RLock()  # so that exiting cannot leave a half-made lock behind
@@ -334,7 +341,7 @@ class Lock:
         while True:
             with self.mutex, contextlib.suppress(FileExistsError):
                 self.path.mkdir()
-                (self.path / "owner").write_text(f"{os.getpid()} Claude Code phone MCP (pid {os.getpid()})\n")
+                (self.path / "owner").write_text(f"{os.getpid()} {self.who} (pid {os.getpid()})\n")
                 self.held = True
                 return True
             owner = self._owner()
@@ -572,6 +579,125 @@ def serve():
     stop()
 
 
+# --- one tool call at a time, for Muse ----------------------------------------
+
+USAGE = f"""Usage: {MUSE} TOOL name=value ...
+For example:
+  {MUSE} open_app name=Calculator why='The sum has to be done there'
+  {MUSE} tap 'ids=[12, 15]' why='Pressing 4 and 7'
+Each call does one thing on the phone, prints the new screen and stops. Quote a value with spaces or symbols.
+Lists and objects are JSON. With screenshot=true the picture is saved, and its path printed: open it with files.read.
+The exit code is 1 if it was not done."""
+
+SETUP = f"""Paste this into the Muse app on this Mac:
+
+Save a skill called "phone", for whenever I ask you to do or check something on my Android phone. It controls the phone
+from my Mac. First run this program on my Mac with system.run, and follow what it prints:
+{MUSE} help
+Only use the phone through that program. Try it now: tell me which app is open on my phone."""
+
+ASK = """on run argv
+tell current application to activate
+display dialog (item 1 of argv) with title "Muse wants to use your phone" buttons {"Don't allow", "Allow"} ¬
+default button 1 cancel button 1 with icon caution giving up after (item 2 of argv as integer)
+end run"""
+
+
+def parse_args(tool, words):
+    """name=value words as the arguments of this tool, going by its schema."""
+    schema = tool.get("inputSchema", {})
+    known, args = {"why": WHY, **schema.get("properties", {})}, {}
+    for word in words:
+        name, equals, value = word.partition("=")
+        if not equals or name not in known:
+            raise BridgeError(f"'{printable(word)}' is not name=value with one of these names: {', '.join(known)}. "
+                              "Nothing was done.")
+        if known[name].get("type") != "string":
+            try:
+                value = json.loads(value)
+            except ValueError:
+                raise BridgeError(f"{name} must be {known[name].get('type', 'JSON')}, not '{printable(value)}'. "
+                                  "Nothing was done.")
+        args[name] = value
+    missing = [name for name in schema.get("required", []) if name not in args]
+    if missing:
+        raise BridgeError(f"Missing: {', '.join(missing)}. Nothing was done.")
+    return args
+
+
+def ask_user(args):
+    """Claude Code asks before a sensitive tap by itself. Muse may not, so ask here, whatever Muse was allowed to run."""
+    label, effect = (" ".join(str(args.get(k, "")).split()) for k in ("label", "effect"))
+    if len(label) > 200 or len(effect) > 600 or not (label + effect).isprintable():
+        raise BridgeError("The label or effect is too long or has odd characters, so the user cannot judge it. Nothing was done.")
+    try:
+        p = subprocess.run(["osascript", "-e", ASK, f"Tap “{label}” on the phone?\n\nMuse says this will: {effect}", str(ASK_FOR)],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=ASK_FOR + 10)
+        allowed = p.returncode == 0 and p.stdout.startswith("button returned:Allow,")
+    except (OSError, subprocess.TimeoutExpired):
+        allowed = False
+    if not allowed:
+        raise BridgeError("The user did not approve this in the window on the Mac, so nothing was done. "
+                          "Do not try again unless the user asks.")
+
+
+def save_screenshot(data):
+    SHOTS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = SHOTS / "screen.jpg"  # one file, so that old screens do not pile up
+    fd, tmp = tempfile.mkstemp(dir=SHOTS)  # readable only by the user
+    with os.fdopen(fd, "wb") as f:
+        f.write(base64.b64decode(data))
+    os.replace(tmp, path)
+    return path
+
+
+def tool(words):
+    """Returns the exit code."""
+    if words == ["setup"]:
+        print(SETUP)
+        return 0
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that the lock and dns-sd are cleaned up
+    bridge = Bridge(lambda msg: None)
+    bridge.lock.who = "Muse"
+
+    def start(method):
+        return bridge._start({"id": 1, "method": method})["result"]
+
+    if not words or words[0] == "help":
+        load_config()
+        tools = start("tools/list")["tools"]
+        print(start("initialize").get("instructions", ""), USAGE, "Tools:", sep="\n\n")
+        for t in ask_why(tools) if LOGGING else tools:
+            schema = t.get("inputSchema", {})
+            print(f"\n{t['name']}: {t.get('description', '')}")
+            for name, p in schema.get("properties", {}).items():
+                notes = [p.get("type", "any"), *(["required"] if name in schema.get("required", []) else []),
+                         *(["one of " + ", ".join(p["enum"])] if "enum" in p else [])]
+                print(f"  {name} ({', '.join(notes)})" + (f": {p['description']}" if "description" in p else ""))
+        return 0
+
+    load_config()
+    tools = {t["name"]: t for t in (read_json(CACHE).get("tools/list") or start("tools/list"))["tools"]}
+    if words[0] not in tools:
+        raise BridgeError(f"There is no tool '{printable(words[0])}'. The tools: {', '.join(tools)}. For more: {MUSE} help")
+    args = parse_args(tools[words[0]], words[1:])
+    if tools[words[0]].get("annotations", {}).get("destructiveHint"):
+        ask_user(args)
+    if words[0] == "release":
+        (SHOTS / "screen.jpg").unlink(missing_ok=True)
+        with contextlib.suppress(BridgeError):  # another agent is using the phone, so leave it on
+            bridge.lock.acquire(0)
+    bridge.pending.add(1)
+    try:
+        answer = bridge._logged_call({"id": 1, "method": "tools/call", "params": {"name": words[0], "arguments": args}})
+    finally:
+        bridge.lock.release()  # the ids on the screen stay valid: the phone never gives out the same one twice
+    result = answer.get("result") or tool_error(str(answer.get("error", {}).get("message")))
+    for c in result.get("content", []):
+        print(f"Screenshot: {save_screenshot(c['data'])}" if c.get("type") == "image" else c.get("text", ""))
+    return 1 if result.get("isError") else 0
+
+
 # --- pairing and status ------------------------------------------------------
 
 def normalise(code):
@@ -702,6 +828,7 @@ def pair(address=None):
         print("It did not answer a first request, though. Check it with: "
               f"{shlex.quote(str(SCRIPTS / 'mcp.sh'))} status")
     print(claude_hint())
+    print(f"For the Muse app, see what to paste into it with:\n  {MUSE} setup")
 
 
 def status():
@@ -720,6 +847,8 @@ def main(args):
             pair(*args[1:])
         elif args == ["status"]:
             status()
+        elif args[0] == "tool":
+            return tool(args[1:])
         else:
             print(__doc__, file=sys.stderr)
             return 2

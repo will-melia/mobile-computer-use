@@ -26,6 +26,7 @@ from fake_phone import CODE, TOKEN, FakePhone, make_cert
 
 BRIDGE = str(ROOT / "scripts/phone_bridge.py")
 MCP_SH = str(ROOT / "scripts/mcp.sh")
+MUSE_SH = str(ROOT / "scripts/muse.sh")
 INIT = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}
 
 
@@ -62,12 +63,14 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(B, "CACHE", tmp_path / "config/cache.json")
     monkeypatch.setattr(B, "LOCK_DIR", tmp_path / "lock")
     monkeypatch.setattr(B, "LOG_DIR", tmp_path / "steps")
+    monkeypatch.setattr(B, "SHOTS", tmp_path / "Muse/phone")
     monkeypatch.setattr(B.Lock.__init__, "__defaults__", (tmp_path / "lock",))
     found(monkeypatch)
     bin = tmp_path / "bin"
     bin.mkdir()
     fake_dns_sd(bin, "exec sleep 30")
-    for k, v in {"PHONE_CONFIG_DIR": tmp_path / "config", "PHONE_LOCK_DIR": tmp_path / "lock", "PHONE_LOG_DIR": tmp_path / "steps", "HOME": tmp_path,
+    fake_osascript(bin, "exit 1")
+    for k, v in {"PHONE_CONFIG_DIR": tmp_path / "config", "PHONE_LOCK_DIR": tmp_path / "lock", "PHONE_LOG_DIR": tmp_path / "steps", "PHONE_SHOT_DIR": tmp_path / "Muse/phone", "HOME": tmp_path,
                  "CLAUDE_CONFIG_DIR": tmp_path, "PATH": f"{bin}:{os.environ['PATH']}"}.items():
         monkeypatch.setenv(k, str(v))
 
@@ -80,6 +83,12 @@ def found(monkeypatch, *phones):
 def fake_dns_sd(folder, script):
     (folder / "dns-sd").write_text(f"#!/bin/bash\n{script}\n")
     (folder / "dns-sd").chmod(0o755)
+
+
+def fake_osascript(folder, script):
+    """So that no test ever opens a window."""
+    (folder / "osascript").write_text(f"#!/bin/bash\n{script}\n")
+    (folder / "osascript").chmod(0o755)
 
 
 def paired(phone, **changes):
@@ -458,7 +467,7 @@ def test_process(phone, tmp_path, end):
                           {"method": "notifications/initialized"}, {"id": 1, "method": "tools/list"},
                           {"id": 2, "method": "tools/call", "params": {"name": "look", "arguments": {}}})
     assert probe["error"]["code"] == -32601
-    assert len(tools["result"]["tools"]) == 5 and "secret 秘密" in call["result"]["content"][0]["text"]
+    assert len(tools["result"]["tools"]) == 6 and "secret 秘密" in call["result"]["content"][0]["text"]
     assert B.LOCK_DIR.exists()
     if end == "sigterm while searching":
         fake_dns_sd(tmp_path / "bin", f'echo $$ > "{tmp_path}/pid"; exec sleep 30')
@@ -519,6 +528,82 @@ def test_calculator_end_to_end(phone, command):
     paired(phone)
     assert re.search(r"\] 893 \(input\)", asyncio.run(go()))
     assert phone.calls == ["open_app", *["tap"] * 6, "release"] and not B.LOCK_DIR.exists()
+
+
+# --- Muse --------------------------------------------------------------------
+
+def muse(*words):
+    p = subprocess.run([MUSE_SH, *words], capture_output=True, text=True, timeout=20)
+    assert "Traceback" not in p.stderr and TOKEN not in p.stdout + p.stderr
+    return p.returncode, p.stdout + p.stderr
+
+
+def test_muse_calculator(phone):
+    """Every key is a new process, so the ids must stay valid and the lock must be let go in between."""
+    paired(phone)
+    code, screen = muse("open_app", "name=Calculator", "why=It's a = b")
+    for key in "47×19=":
+        id = re.search(rf"^\[(\d+)\] {re.escape(key)}$", screen, re.M)[1]
+        code, screen = muse("tap", f"id={id}")
+        assert code == 0 and not B.LOCK_DIR.exists()
+    assert re.search(r"\] 893 \(input\)", screen)
+    assert muse("release") == (0, "Phone released\n") and phone.calls[-1] == "release"
+    assert steps()[0]["args"] == {"name": "Calculator"} and {"It's a = b"} <= {s["why"] for s in steps()}
+
+
+def test_muse_help_and_setup(phone):
+    assert MUSE_SH in muse("setup")[1]
+    code, text = muse("help")
+    assert code == 1 and B.PAIR in text
+    paired(phone)
+    code, text = muse("help")
+    assert code == 0 and "Control the fake phone." in text and MUSE_SH in text
+    assert "\ntap: tap (fake)\n  why (string, required)" in text and "  id (integer)" in text
+
+
+def test_muse_mistakes_do_nothing(phone):
+    paired(phone)
+    for words, said in ((["nope"], "open_app"), (["tap", "x=1"], "why, id"), (["tap", "12"], "why, id"),
+                        (["tap", "id=one"], "must be integer")):
+        code, text = muse(*words)
+        assert code == 1 and said in text
+    assert not phone.calls
+    assert muse("tap", "id=-1")[0] == 1 and phone.calls == ["tap"]
+
+
+def test_muse_screenshot(phone, tmp_path):
+    paired(phone)
+    shot = tmp_path / "Muse/phone/screen.jpg"
+    assert f"Screenshot: {shot}" in muse("look", "screenshot=true")[1]
+    assert shot.read_bytes() == b"jpeg" and stat.S_IMODE(shot.stat().st_mode) == 0o600
+    muse("release")
+    assert not shot.exists()
+
+
+def test_muse_asks_before_a_sensitive_tap(phone, tmp_path):
+    paired(phone)
+    phone.calc.open = True
+    screen = muse("look")[1]
+    tap = ["tap_sensitive", f"id={re.search(r'^.([0-9]+). 7$', screen, re.M)[1]}", "label=7", "effect=pays \"£5\" to Bob"]
+    for answer in ("exit 1", "echo 'button returned:, gave up:true'", "echo \"button returned:Don't allow, gave up:false\""):
+        fake_osascript(tmp_path / "bin", answer)
+        code, text = muse(*tap)
+        assert code == 1 and "did not approve" in text
+    fake_osascript(tmp_path / "bin", f'printf "%s" "$3" > "{tmp_path}/asked"; echo "button returned:Allow, gave up:false"')
+    code, text = muse(*tap[:3], "effect=" + "x" * 601)
+    assert code == 1 and "cannot judge" in text and phone.calls == ["look"]
+    assert muse(*tap)[0] == 0 and phone.calls == ["look", "tap_sensitive"]
+    asked = (tmp_path / "asked").read_text()
+    assert "Tap “7” on the phone?" in asked and 'pays "£5" to Bob' in asked
+
+
+def test_muse_waits_its_turn(phone, monkeypatch, capsys):
+    paired(phone)
+    monkeypatch.setattr(B, "LOCK_WAIT", 0)
+    B.LOCK_DIR.mkdir()
+    (B.LOCK_DIR / "owner").write_text(f"{os.getppid()} other worktree (pid 1)\n")
+    assert B.main(["tool", "look"]) == 1 and "busy" in capsys.readouterr().out
+    assert B.main(["tool", "release"]) == 0 and not phone.calls and B.LOCK_DIR.exists()
 
 
 if __name__ == "__main__":

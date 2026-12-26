@@ -2,12 +2,13 @@
 
 # mobileSkydive
 
-Lets Claude Code on your Mac control your Android phone: read the screen, tap, type, swipe and open apps.
+Lets Claude Code, or Meta's Muse app, on your Mac control your Android phone: read the screen, tap, type, swipe and open apps.
 It runs on the phone itself, as an accessibility service with an MCP server inside, and is reached over your Wi-Fi.
 No USB debugging, wireless debugging, cloud or root. Created in [T3 Code](https://t3.codes).
 
 ```
-Claude Code --stdio--> scripts/mcp.sh on the Mac --encrypted, over Wi-Fi--> mobileSkydive app on the phone
+Claude Code --stdio--> scripts/mcp.sh  on the Mac --encrypted, over Wi-Fi--> mobileSkydive app on the phone
+Muse app ----runs----> scripts/muse.sh on the Mac --/
 ```
 
 ## Set up
@@ -21,6 +22,20 @@ Then just ask, e.g. "open Settings on my phone and tell me the Android version".
 `./scripts/mcp.sh status` says whether the phone can be reached. Needs only Python 3.9 or newer on the Mac.
 
 **To stop it:** press Stop on the "Claude is using this phone" notification, or use the switch in the app.
+
+## Muse
+For the Muse app on the Mac. Do steps 1 to 3 above, then run `./scripts/muse.sh setup` and paste what it prints into Muse.
+Muse asks to turn on Filesystem and to run the program; macOS may ask to let Muse use the local network.
+
+- **Why a command, not a connector:** Muse calls custom connectors from Meta's cloud, so the phone would have to be reachable
+  from the internet. Muse can run programs on the Mac, so `muse.sh` does one thing on the phone, prints the new screen and stops.
+- **Approval:** `tap_sensitive` opens a window on the Mac each time, even if Muse may always run the program. No answer in 60 s
+  means no. So sending or paying needs you at the Mac.
+- **Not a wall:** a program Muse runs can do what you can, such as read the access token. Turning on Filesystem is what allows
+  that. Do not let Muse always run anything, only `muse.sh`, and do not give it computer control while it uses the phone:
+  it could press Allow itself.
+- **Screenshots** go to `~/Muse/phone/screen.jpg`, replaced each time and deleted on `release`.
+- Between two steps another agent can take the phone. Muse then gets a "not on the screen" error, not a wrong tap.
 
 ## How it behaves
 Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, `open_app`, `open_url`, `open_intent`,
@@ -41,9 +56,9 @@ Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, 
 - **Connection:** encrypted, and only computers you paired can connect, from the local network. The Mac recognises the
   phone by its certificate and finds it again when its address changes. The Mac's access token is in `~/.config/mobileskydive/phone.json`:
   anyone with that file and on your Wi-Fi can control the phone. Remove a computer in the app to cut it off.
-- **Privacy:** what is on the phone screen goes to Anthropic as part of the chat.
+- **Privacy:** what is on the phone screen goes to Anthropic as part of the chat, or to Meta if you use Muse.
 - **Step log:** every tool call is logged on the Mac with Claude's reason for it, what the phone returned and how long it
-  took, in `~/.local/state/mobileskydive/steps`, one file per session. It holds the text of your screens and what was typed,
+  took, in `~/.local/state/mobileskydive/steps`, one file per session (with Muse, per step). It holds the text of your screens and what was typed,
   is readable only by you, and is deleted after 30 days. Set `PHONE_LOG=off` for the MCP server to log nothing.
 - **Limits:** apps can forbid screenshots; those come back black, but their text can often still be read.
 

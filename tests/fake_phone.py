@@ -17,8 +17,10 @@ def tool(name, /, **properties):
     return {"name": name, "description": f"{name} (fake)", "inputSchema": {"type": "object", "properties": properties}}
 
 
-TOOLS = [tool("look"), tool("tap", id={"type": "integer"}), tool("open_app", name={"type": "string"}),
-         tool("wait_for", text={"type": "string"}, timeout={"type": "integer"}), tool("release")]
+TOOLS = [tool("look", screenshot={"type": "boolean"}), tool("tap", id={"type": "integer"}), tool("open_app", name={"type": "string"}),
+         tool("wait_for", text={"type": "string"}, timeout={"type": "integer"}), tool("release"),
+         {**tool("tap_sensitive", id={"type": "integer"}, label={"type": "string"}, effect={"type": "string"}),
+          "annotations": {"destructiveHint": True}}]
 
 
 def make_cert(folder, name):
@@ -115,12 +117,13 @@ class FakePhone(ThreadingHTTPServer):
             done = ""
             if name == "open_app":
                 self.calc.open, done = "calc" in args["name"].lower(), f"Opened {args['name']}"
-            elif name == "tap":
+            elif name in ("tap", "tap_sensitive"):
                 done = self.calc.tap(args["id"])
             text = "Phone released" if name == "release" else f"{done}\n\n{self.calc.screen()}".strip()
         except LookupError as e:
             text, error = str(e), True
-        return {"result": {"content": [{"type": "text", "text": text}], "isError": error}}
+        shot = [{"type": "image", "mimeType": "image/jpeg", "data": "anBlZw=="}] if args.get("screenshot") else []
+        return {"result": {"content": [{"type": "text", "text": text}, *shot], "isError": error}}
 
 
 class Handler(BaseHTTPRequestHandler):
