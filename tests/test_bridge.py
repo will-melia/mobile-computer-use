@@ -61,12 +61,13 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(B, "CONFIG", tmp_path / "config/phone.json")
     monkeypatch.setattr(B, "CACHE", tmp_path / "config/cache.json")
     monkeypatch.setattr(B, "LOCK_DIR", tmp_path / "lock")
+    monkeypatch.setattr(B, "LOG_DIR", tmp_path / "steps")
     monkeypatch.setattr(B.Lock.__init__, "__defaults__", (tmp_path / "lock",))
     found(monkeypatch)
     bin = tmp_path / "bin"
     bin.mkdir()
     fake_dns_sd(bin, "exec sleep 30")
-    for k, v in {"PHONE_CONFIG_DIR": tmp_path / "config", "PHONE_LOCK_DIR": tmp_path / "lock", "HOME": tmp_path,
+    for k, v in {"PHONE_CONFIG_DIR": tmp_path / "config", "PHONE_LOCK_DIR": tmp_path / "lock", "PHONE_LOG_DIR": tmp_path / "steps", "HOME": tmp_path,
                  "CLAUDE_CONFIG_DIR": tmp_path, "PATH": f"{bin}:{os.environ['PATH']}"}.items():
         monkeypatch.setenv(k, str(v))
 
@@ -353,6 +354,54 @@ def test_lock_busy_and_dead_owner(phone, client, monkeypatch):
     dead.wait()
     owner.write_text(f"{dead.pid} gone\n")
     assert client.call("look")[1] is False
+
+
+# --- the step log ------------------------------------------------------------
+
+def steps():
+    return [json.loads(line) for f in B.LOG_DIR.glob("*.jsonl") for line in f.read_text("utf-8").splitlines()]
+
+
+def test_steps_are_logged(phone, client):
+    paired(phone)
+    tools = {t["name"]: t["inputSchema"] for t in client.ask("tools/list")["result"]["tools"]}
+    assert tools["tap"]["required"] == ["why"] and set(tools["tap"]["properties"]) == {"why", "id"}
+    assert "why" not in B.CACHE.read_text()
+    assert not B.LOG_DIR.exists()
+    client.call("open_app", name="Calculator", why="Starting é")
+    client.call("tap", id=-1)
+    client.ask("tools/call", name="nope", arguments={"why": "x"})
+    first, second, third = steps()
+    assert b"Starting" not in phone.requests[-3][2] and b"Calculator" in phone.requests[-3][2]
+    assert (first["step"], first["tool"], first["args"], first["why"], first["ok"]) == (
+        1, "open_app", {"name": "Calculator"}, "Starting é", True)
+    assert "App: com.google.android.calculator" in first["result"] and first["ms"] >= 0 and not first["screenshot"]
+    assert second["why"] is None and not second["ok"] and "not on the current screen" in second["result"]
+    assert not third["ok"] and "Unknown tool" in third["result"]
+    file, = B.LOG_DIR.iterdir()
+    assert stat.S_IMODE(file.stat().st_mode) == 0o600 and stat.S_IMODE(B.LOG_DIR.stat().st_mode) == 0o700
+
+
+def test_unreachable_phone_is_logged_and_old_logs_go(phone, client):
+    B.LOG_DIR.mkdir()
+    old, recent = B.LOG_DIR / "old.jsonl", B.LOG_DIR / "recent.jsonl"
+    for f in (old, recent):
+        f.write_text("")
+    os.utime(old, (0, 0))
+    assert client.call("look", why="x")[1]
+    assert steps()[0]["ok"] is False and B.PAIR in steps()[0]["result"]
+    assert not old.exists() and recent.exists()
+
+
+def test_logging_off_or_impossible(phone, client, monkeypatch, tmp_path):
+    paired(phone)
+    (tmp_path / "file").write_text("")
+    monkeypatch.setattr(B, "LOG_DIR", tmp_path / "file/steps")
+    assert client.call("look", why="x")[1] is False
+    monkeypatch.setattr(B, "LOG_DIR", tmp_path / "steps")
+    monkeypatch.setattr(B, "LOGGING", False)
+    assert client.call("look")[1] is False and not B.LOG_DIR.exists()
+    assert "why" not in json.dumps(client.ask("tools/list"))
 
 
 # --- messages ----------------------------------------------------------------

@@ -9,3 +9,4 @@ local.properties
 .emu-boot.log
 .scrcpy.log
 __pycache__/
+evals/runs/

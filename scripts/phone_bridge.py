@@ -34,6 +34,8 @@ CONFIG_DIR = Path(os.environ.get("PHONE_CONFIG_DIR") or Path.home() / ".config/m
 CONFIG = CONFIG_DIR / "phone.json"
 CACHE = CONFIG_DIR / "cache.json"  # the last initialize and tools/list answers, for when the phone is off
 LOCK_DIR = Path(os.environ.get("PHONE_LOCK_DIR") or Path.home() / ".cache/mobileskydive/phone.lock")
+LOG_DIR = Path(os.environ.get("PHONE_LOG_DIR") or Path.home() / ".local/state/mobileskydive/steps")
+LOGGING = os.environ.get("PHONE_LOG") != "off"
 PAIR = shlex.quote(str(SCRIPTS / "pair.sh"))
 
 PORT = 8722
@@ -49,6 +51,7 @@ RETRY_AFTER = 10     # after a failure, answer from the cache for this long inst
 MAX_IDLE = 20        # reopen a connection idle for longer; the phone closes it at 30
 LOCK_WAIT = 20       # seconds to wait for another agent before saying "busy"
 IDLE_RELEASE = 60    # seconds without a call before the phone lock is let go
+KEEP_LOGS = 30       # days
 
 
 class BridgeError(Exception):
@@ -367,6 +370,51 @@ class Lock:
         return True
 
 
+# --- the step log ------------------------------------------------------------
+
+WHY = {"type": "string", "description": "one short sentence: what you see now and why this is the next step"}
+
+
+def ask_why(tools):
+    """The same tools, with a 'why' that the bridge logs and does not pass on."""
+    def add(tool):
+        schema = tool.get("inputSchema", {})
+        return {**tool, "inputSchema": {**schema, "properties": {"why": WHY, **schema.get("properties", {})},
+                                        "required": ["why", *schema.get("required", [])]}}
+    return [add(t) for t in tools]
+
+
+class StepLog:
+    """One file per session, one JSON line per tool call. Holds what was on the screen, so only the user can read it."""
+
+    def __init__(self):
+        self.path, self.count = None, 0
+
+    def add(self, tool, args, why, started, ms, result):
+        content = result.get("content", [])
+        self.count += 1
+        step = {"step": self.count, "at": started, "ms": ms, "tool": tool, "args": args, "why": why,
+                "ok": not result.get("isError", False),
+                "result": "\n".join(c["text"] for c in content if c.get("type") == "text"),
+                "screenshot": any(c.get("type") == "image" for c in content)}
+        try:
+            if not self.path:
+                self._open()
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(step, ensure_ascii=False) + "\n")
+        except (OSError, ValueError) as e:  # never let logging get in the way of the phone
+            log(f"step not logged: {type(e).__name__}")
+
+    def _open(self):
+        LOG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for old in LOG_DIR.glob("*.jsonl"):
+            if time.time() - old.stat().st_mtime > KEEP_LOGS * 86400:
+                old.unlink()
+        path = LOG_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}.jsonl"
+        os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+        self.path = path
+
+
 # --- the MCP server ----------------------------------------------------------
 
 def tool_error(text):
@@ -378,7 +426,7 @@ class Bridge:
 
     def __init__(self, send):
         self.send = send
-        self.phone, self.lock = Phone(), Lock()
+        self.phone, self.lock, self.steps = Phone(), Lock(), StepLog()
         self.queue = queue.Queue()
         self.pending = set()  # ids still to be answered; cancelling takes them out
         self.failed_at = float("-inf")
@@ -419,10 +467,24 @@ class Bridge:
                 continue
             if msg["id"] not in self.pending:
                 continue
-            answer = self._call(msg) if msg["method"] == "tools/call" else self._start(msg)
+            answer = self._logged_call(msg) if msg["method"] == "tools/call" else self._start(msg)
+            if LOGGING and msg["method"] == "tools/list" and "result" in answer:
+                answer["result"] = {**answer["result"], "tools": ask_why(answer["result"].get("tools", []))}
             if msg["id"] in self.pending:
                 self.pending.discard(msg["id"])
                 self.send(answer)
+
+    def _logged_call(self, msg):
+        params = msg.get("params", {})
+        args = params.get("arguments")
+        why = args.pop("why", None) if isinstance(args, dict) else None
+        started, clock = time.time(), time.monotonic()
+        answer = self._call(msg)
+        if LOGGING and answer:  # None: cancelled before it began
+            result = answer.get("result") or tool_error(str(answer.get("error", {}).get("message")))
+            self.steps.add(params.get("name"), args or {}, why, round(started, 3),
+                           round((time.monotonic() - clock) * 1000), result)
+        return answer
 
     def _call(self, msg):
         release = msg.get("params", {}).get("name") == "release"
