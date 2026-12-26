@@ -1,5 +1,7 @@
 package com.mobileskydive.app
 
+import kotlin.math.abs
+
 // The safety rules. Pure, so they are unit tested.
 
 private val SENSITIVE = Regex(
@@ -12,6 +14,8 @@ private val SENSITIVE_IDS = setOf("send", "pay", "buy", "purchase", "checkout", 
 private val GENERIC_YES = Regex("^(ok|okay|yes|continue|done|proceed|agree|accept)\\W*$", RegexOption.IGNORE_CASE)
 private val CAMEL = Regex("([a-z])([A-Z])")
 
+private val DELETE_KEY = Regex("^(delete|del|backspace)$", RegexOption.IGNORE_CASE)
+
 /** [own] is this app: Claude must not pair computers or edit its own blocked list. */
 fun isBlocked(pkg: String, parts: List<String>, own: String) =
     pkg == own || parts.any { pkg.contains(it, ignoreCase = true) }
@@ -19,12 +23,20 @@ fun isBlocked(pkg: String, parts: List<String>, own: String) =
 /** True if tapping [e] probably sends, pays, deletes or similar. [others]: what else its window shows. */
 fun isSensitive(e: Element, others: List<Element> = emptyList()): Boolean {
     if ("input" in e.flags) return false // tapping a text field only focuses it
+    if (isKeypadDelete(e, others)) return false
     val m = SENSITIVE.find(e.label)
     // In long labels (a chat row, a paragraph) the word only counts at the very start.
     if (m != null && (e.label.length <= 40 || m.range.first == 0)) return true
     if (e.resId.replace(CAMEL, "$1_$2").lowercase().split("_").any { it in SENSITIVE_IDS }) return true
     // "OK" in a small dialog that says "Delete this chat?"
     return GENERIC_YES.containsMatchIn(e.label) && others.size <= 15 && others.any { SENSITIVE.containsMatchIn(it.label) }
+}
+
+/** The key that takes back a digit, on a calculator or dial pad: the size of the keys 0 to 9 that are all around it. */
+private fun isKeypadDelete(e: Element, others: List<Element>): Boolean {
+    if (!DELETE_KEY.matches(e.label)) return false
+    fun near(a: Int, b: Int) = abs(a - b) * 4 <= b
+    return digitKeys(others).any { near(e.box.width, it.box.width) && near(e.box.height, it.box.height) }
 }
 
 /** Is this android.text.InputType a password or PIN field, also when the password is shown? */

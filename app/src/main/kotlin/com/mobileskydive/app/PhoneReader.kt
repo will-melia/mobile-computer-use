@@ -22,6 +22,7 @@ private const val SHOT_MAX = 1280 // longest side of a screenshot
 private const val MAX_NODES = 3000
 private const val MAX_DEPTH = 150
 private const val MAX_READ_MS = 4000
+private const val RANGE_INDETERMINATE = 3 // RangeInfo.RANGE_TYPE_INDETERMINATE, from API 36
 private const val PREFETCH = AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID
 
 /** Turns the live screen into the plain model of Screen.kt. Never call it on the main thread. */
@@ -80,6 +81,7 @@ class PhoneReader(private val service: AccessibilityService) {
             enabled = n.isEnabled,
             // Web pages can have invisible containers with visible children, so these are kept but not shown.
             visible = n.isVisibleToUser,
+            spinner = cls.endsWith("ProgressBar") && n.rangeInfo.let { it == null || it.type == RANGE_INDETERMINATE },
             children = children,
         )
     }

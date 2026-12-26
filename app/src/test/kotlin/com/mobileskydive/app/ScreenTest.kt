@@ -3,6 +3,7 @@ package com.mobileskydive.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -98,9 +99,59 @@ class ScreenTest {
 
     @Test fun sameElementAfterRereading() {
         val old = build(chatPane)
-        assertEquals(11, build(chatPane, firstId = 11).same(old.elements[0])?.id)
+        assertEquals(11, build(chatPane, firstId = 11).same(old.elements[0], old)?.id)
         val moved = Node(SIZE, children = listOf(button("Mum", box(0, 200, 1080, 400))))
-        assertNull(build(Pane("com.chat", SIZE, Kind.APP, moved)).same(old.elements[0]))
+        assertNull(build(Pane("com.chat", SIZE, Kind.APP, moved)).same(old.elements[0], old))
+    }
+
+    @Test fun onlyTheNumberOfAButtonChanged() {
+        fun screen(vararg labels: String, top: Int = 0, pkg: String = "com.chat") = build(Pane(pkg, SIZE, Kind.APP, Node(SIZE, pkg = pkg,
+            children = labels.mapIndexed { i, l -> button(l, box(0, top + i * 100, 1080, top + i * 100 + 100)) })))
+        fun again(old: Screen, new: Screen, i: Int) = new.same(old.elements[i], old)?.label
+        val old = screen("Filter", "View 108")
+        assertEquals("View 30", again(old, screen("Filter", "View 30"), 1))
+        assertEquals("View 1,030", again(old, screen("Filter", "View 1,030"), 1))
+        assertNull(again(old, screen("Filter", "Buy 30"), 1))
+        assertNull(again(old, screen("Filter", "View 30", top = 100), 1))
+        assertNull(again(old, screen("Filter", "View 30", pkg = "com.other"), 1))
+        // Rows that may have moved up instead.
+        assertNull(again(screen("Chapter 1", "Chapter 2"), screen("Chapter 2", "Chapter 3"), 0))
+        assertNull(again(screen("10"), screen("20"), 0))
+        assertEquals("Walking mode: 26 minutes / 26 min", again(screen("Walking mode:"), screen("Walking mode: 26 minutes / 26 min"), 0))
+        assertNull(again(screen("Walking mode:"), screen("Walking mode: off"), 0))
+        assertEquals("Cheapest from 34 pounds", again(screen("Cheapest from Fetching results 38 pounds"), screen("Cheapest from 34 pounds"), 0))
+        assertNull(again(screen("Loading..."), screen("Loading"), 0))
+    }
+
+    @Test fun typesOnAKeypad() {
+        val labels = (0..9).map { "$it" } + listOf("divide", "multiply", "equals", "all clear", "point", "Delete")
+        fun pad(labels: List<String>) = build(Pane("calc", SIZE, Kind.APP, Node(SIZE, children = labels.mapIndexed { i, l -> button(l, box(0, i * 100, 100, i * 100 + 100)) })))
+        fun keys(text: String, clear: Boolean = false, enter: Boolean = false) = keypadKeys(pad(labels), text, clear, enter)?.map { it.label }
+        assertEquals(listOf("all clear", "4", "1", "divide", "1", "point", "2", "multiply", "0", "equals"), keys("41 ÷ 1.2*0", clear = true, enter = true))
+        assertEquals(listOf("1", "equals"), keys("1=", enter = true))
+        assertThrows(PhoneError::class.java) { keys("4+1") }
+        assertNull(keypadKeys(pad(labels.drop(1)), "1", false, false))
+    }
+
+    @Test fun loading() {
+        fun loading(vararg nodes: Node) = build(Pane("a", SIZE, Kind.APP, Node(SIZE, children = nodes.toList()))).loading
+        assertFalse(loading(Node(SIZE, text = "Hello")))
+        assertTrue(loading(Node(SIZE, text = "Finding best route...")))
+        assertFalse(loading(Node(SIZE, text = "Finding best route...", visible = false)))
+        assertTrue(loading(Node(box(0, 0, 90, 90), spinner = true)))
+        assertFalse(loading(Node(box(0, 2400, 90, 2490), spinner = true))) // below the screen
+        val web = "android.webkit.WebView"
+        assertTrue(loading(Node(SIZE, web, "Hacker News", children = listOf(Node(SIZE)))))
+        assertFalse(loading(Node(SIZE, web, children = listOf(Node(SIZE, text = "A story")))))
+        assertTrue("Still loading" in build(Pane("a", SIZE, Kind.APP, Node(SIZE, spinner = true))).text())
+    }
+
+    @Test fun hollow() {
+        val bars = arrayOf(button("Back", box(0, 100, 1080, 250)), button("Tabs", box(0, 2200, 1080, 2400)))
+        fun hollow(vararg nodes: Node) = build(Pane("a", SIZE, Kind.APP, Node(SIZE, children = nodes.toList()))).hollow
+        assertTrue(hollow(*bars))
+        assertFalse(hollow(*bars, button("Result", box(0, 1000, 1080, 1300))))
+        assertFalse(hollow(*bars, button("Map", SIZE)))
     }
 
     @Test fun longListsAreCut() {
@@ -135,7 +186,7 @@ class ScreenTest {
 
     @Test fun toolList() {
         val tools = toolDefinitions().let { a -> (0 until a.length()).map(a::getJSONObject) }.associateBy { it.getString("name") }
-        assertEquals(setOf("look", "tap", "tap_sensitive", "type_text", "scroll", "swipe", "press", "open_app", "open_url",
+        assertEquals(setOf("look", "tap", "tap_sensitive", "type_text", "scroll", "swipe", "press", "open_app", "open_url", "open_intent",
             "list_apps", "wait_for", "release"), tools.keys)
         for (t in tools.values) {
             val schema = t.getJSONObject("inputSchema")

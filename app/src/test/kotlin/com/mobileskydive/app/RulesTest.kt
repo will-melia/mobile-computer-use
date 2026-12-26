@@ -22,6 +22,16 @@ class RulesTest {
         )) assertFalse(e.label, isSensitive(e))
     }
 
+    @Test fun calculatorDeleteKey() {
+        fun key(label: String, i: Int, w: Int = 200) = Element(i, label, Box(i % 4 * 250, i / 4 * 200, i % 4 * 250 + w, i / 4 * 200 + 180), "", listOf("clickable"))
+        val digits = (0..9).map { key("$it", it) }
+        assertFalse(isSensitive(key("Delete", 11), digits))
+        assertTrue(isSensitive(key("Delete", 11), digits.drop(1)))
+        assertTrue(isSensitive(key("Delete", 12, w = 1000), digits)) // a wide button under the keys
+        assertTrue(isSensitive(key("Delete contact", 11), digits))
+        assertTrue(isSensitive(key("Delete", 11)))
+    }
+
     @Test fun genericYesDependsOnDialog() {
         assertTrue(isSensitive(el("OK"), listOf(el("Delete this chat?"))))
         assertFalse(isSensitive(el("OK"), listOf(el("Welcome"))))

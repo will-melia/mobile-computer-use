@@ -23,8 +23,14 @@ Then just ask, e.g. "open Settings on my phone and tell me the Android version".
 **To stop it:** press Stop on the "Claude is using this phone" notification, or use the switch in the app.
 
 ## How it behaves
-Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, `open_app`, `open_url`, `list_apps`,
-`wait_for`, `release`.
+Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, `open_app`, `open_url`, `open_intent`,
+`list_apps`, `wait_for`, `release`.
+
+- **Shortcuts:** `open_url` goes straight to, say, a Google Maps route or a Play Store search. `open_intent` starts an Android
+  intent: a page of Settings, an alarm or timer, or a calendar event, message or email that is filled in but not saved or
+  sent. Only the actions listed in `Intents.kt` are allowed, so it cannot call, pay or delete.
+- **Several taps at once:** `tap` takes a list of `ids`, and checks the screen before each. On a calculator `type_text` presses the keys.
+- **Loading:** every action waits up to 6 s for a screen that shows a spinner or "Loading", up to 2.5 s for one that is mostly empty.
 
 - **Approval:** `tap` refuses buttons that look like send, pay, delete and so on. `tap_sensitive` does those and asks you
   every time, even in bypass mode. Buttons are recognised by their label or id, so an unlabelled one can slip through.
@@ -42,8 +48,8 @@ Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, 
 - **Limits:** apps can forbid screenshots; those come back black, but their text can often still be read.
 
 ## The code
-- `app/`: `PhoneTools` (the tools), `PhoneReader` and `Screen` (what Claude sees), `Rules` (what it may not do),
-  `PhoneServer`, `HttpServer` and `Mcp` (the server), `Pairing`, `PhoneService` (ties it together).
+- `app/`: `PhoneTools` (the tools), `PhoneReader` and `Screen` (what Claude sees), `Rules` and `Intents` (what it may
+  not do), `PhoneServer`, `HttpServer` and `Mcp` (the server), `Pairing`, `PhoneService` (ties it together).
 - `scripts/phone_bridge.py`: the Mac side.
 - Tests, no phone needed: `./gradlew :app:testDebugUnitTest` and `uv run tests/test_bridge.py`.
 - `evals/`: tasks for the real phone, see below.
