@@ -186,7 +186,7 @@ class ScreenTest {
 
     @Test fun toolList() {
         val tools = toolDefinitions().let { a -> (0 until a.length()).map(a::getJSONObject) }.associateBy { it.getString("name") }
-        assertEquals(setOf("look", "tap", "tap_sensitive", "type_text", "scroll", "swipe", "press", "open_app", "open_url", "open_intent",
+        assertEquals(setOf("look", "tap", "tap_sensitive", "type_text", "scroll", "swipe", "press", "open_app", "open_url", "open_intent", "spotify_play", "spotify_queue", "spotify_add_to_playlist",
             "list_apps", "wait_for", "release"), tools.keys)
         for (t in tools.values) {
             val schema = t.getJSONObject("inputSchema")

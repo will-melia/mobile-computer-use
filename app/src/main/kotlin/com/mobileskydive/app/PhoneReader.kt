@@ -91,10 +91,21 @@ class PhoneReader(private val service: AccessibilityService) {
 
     fun isSecret(n: AccessibilityNodeInfo) = n.isPassword || isSecretField(n.inputType)
 
-    fun screenshot(): Shot {
+    fun screenshot(): Shot = encode(capture())
+
+    /** How much of this part of the screen has such a colour, 0 to 1. */
+    fun share(box: Box, wanted: (Int) -> Boolean): Double {
+        val bitmap = capture()
+        val b = box.clip(Box(0, 0, bitmap.width, bitmap.height))
+        val hits = (b.top until b.bottom step 2).sumOf { y -> (b.left until b.right step 2).count { x -> wanted(bitmap.getPixel(x, y)) } }
+        bitmap.recycle()
+        return if (b.isEmpty) 0.0 else hits * 4.0 / b.area
+    }
+
+    private fun capture(): Bitmap {
         repeat(4) {
             try {
-                return encode(takeScreenshot() ?: return@repeat)
+                return copy(takeScreenshot() ?: return@repeat)
             } catch (_: TimeoutException) {
                 throw PhoneError("The phone did not take the screenshot in time.")
             }
@@ -131,11 +142,12 @@ class PhoneReader(private val service: AccessibilityService) {
         return result
     }
 
-    private fun encode(result: ScreenshotResult): Shot {
-        val full = result.hardwareBuffer.use { buffer ->
-            val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
-            hardware?.copy(Bitmap.Config.ARGB_8888, false).also { hardware?.recycle() }
-        } ?: throw PhoneError("The phone could not take a screenshot.")
+    private fun copy(result: ScreenshotResult): Bitmap = result.hardwareBuffer.use { buffer ->
+        val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+        hardware?.copy(Bitmap.Config.ARGB_8888, false).also { hardware?.recycle() }
+    } ?: throw PhoneError("The phone could not take a screenshot.")
+
+    private fun encode(full: Bitmap): Shot {
         val scale = max(1f, max(full.width, full.height) / SHOT_MAX.toFloat())
         val small = Bitmap.createScaledBitmap(full, (full.width / scale).roundToInt(), (full.height / scale).roundToInt(), true)
         if (small !== full) full.recycle()

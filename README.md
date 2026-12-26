@@ -39,11 +39,14 @@ Muse asks to turn on Filesystem and to run the program; macOS may ask to let Mus
 
 ## How it behaves
 Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, `open_app`, `open_url`, `open_intent`,
-`list_apps`, `wait_for`, `release`.
+`spotify_play`, `spotify_queue`, `spotify_add_to_playlist`, `list_apps`, `wait_for`, `release`.
 
 - **Shortcuts:** `open_url` goes straight to, say, a Google Maps route or a Play Store search. `open_intent` starts an Android
   intent: a page of Settings, an alarm or timer, or a calendar event, message or email that is filled in but not saved or
   sent. Only the actions listed in `Intents.kt` are allowed, so it cannot call, pay or delete.
+- **Spotify:** the `spotify_` tools find a song, check title and artist, and play it, queue up to 8 or add them to a playlist, all
+  in one call. `spotify_queue` without songs shows the queue. They work the Spotify app by its screens, in English, so a
+  Spotify update can break them; fix that in `Spotify.kt`. No Spotify login or API key is needed.
 - **Several taps at once:** `tap` takes a list of `ids`, and checks the screen before each. On a calculator `type_text` presses the keys.
 - **Loading:** every action waits up to 6 s for a screen that shows a spinner or "Loading", up to 2.5 s for one that is mostly empty.
 
@@ -64,7 +67,7 @@ Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, 
 
 ## The code
 - `app/`: `PhoneTools` (the tools), `PhoneReader` and `Screen` (what Claude sees), `Rules` and `Intents` (what it may
-  not do), `PhoneServer`, `HttpServer` and `Mcp` (the server), `Pairing`, `PhoneService` (ties it together).
+  not do), `Spotify`, `PhoneServer`, `HttpServer` and `Mcp` (the server), `Pairing`, `PhoneService` (ties it together).
 - `scripts/phone_bridge.py`: the Mac side.
 - Tests, no phone needed: `./gradlew :app:testDebugUnitTest` and `uv run tests/test_bridge.py`.
 - `evals/`: tasks for the real phone, see below.

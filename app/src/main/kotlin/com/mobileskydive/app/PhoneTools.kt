@@ -8,6 +8,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.Path
 import android.net.Uri
 import android.os.Bundle
@@ -49,6 +50,7 @@ class PhoneTools(private val service: AccessibilityService, private val store: S
     override val definitions: JSONArray get() = toolDefinitions()
 
     private val reader = PhoneReader(service)
+    private val spotify = Spotify(SpotifyHands())
     private val power = service.getSystemService(PowerManager::class.java)
     private val keyguard = service.getSystemService(KeyguardManager::class.java)
 
@@ -59,6 +61,7 @@ class PhoneTools(private val service: AccessibilityService, private val store: S
 
     private val lock = Any()
     private var screen: Screen? = null
+    private var panes = emptyList<Pane>() // what `screen` was made of
     private var readAt = 0L // when `screen` was read, 0 = must be read again
     private var nextId = 1
     private var slow = false // this screen was still loading when we stopped waiting, so do not wait again after every tap on it
@@ -110,6 +113,11 @@ class PhoneTools(private val service: AccessibilityService, private val store: S
             "open_app" -> openApp(args.text("name"))
             "open_url" -> openUrl(args.text("url"))
             "open_intent" -> openIntent(args)
+            "spotify_play" -> spotify.play(song(args))
+            "spotify_queue" -> spotify.queue(songs(args))
+            "spotify_add_to_playlist" -> spotify.addToPlaylist(
+                songs(args).ifEmpty { throw PhoneError("songs is missing.") }, args.text("playlist").trim(),
+            )
             else -> throw PhoneError("Unknown tool: $name")
         }
         // It is done: whatever goes wrong now must not look as if it was not, or Claude would do it twice.
@@ -204,6 +212,7 @@ class PhoneTools(private val service: AccessibilityService, private val store: S
         if (keyguard.isKeyguardLocked) throw locked() // never show the lock screen
         nextId += s.elements.size
         screen = s
+        this.panes = if (s.blocked) emptyList() else panes
         readAt = now()
         return s
     }
@@ -537,6 +546,46 @@ class PhoneTools(private val service: AccessibilityService, private val store: S
         return "Pressed $key"
     }
 
+    // --- Spotify ---
+
+    private fun song(o: JSONObject) = Song(o.text("title").trim(), o.textOrEmpty("artist").trim())
+
+    private fun songs(args: JSONObject): List<Song> {
+        if (args.isNull("songs")) return emptyList()
+        val all = args.optJSONArray("songs") ?: throw PhoneError("songs must be a list.")
+        if (all.length() > MAX_SONGS) throw PhoneError("Nothing was done: only $MAX_SONGS songs fit in one call.")
+        return (0 until all.length()).map { song(all.optJSONObject(it) ?: throw PhoneError("Each song must be an object with title and artist.")) }
+    }
+
+    private inner class SpotifyHands : Hands {
+        override fun open(uri: String) {
+            if (apps().none { it.pkg == SPOTIFY }) throw PhoneError("Spotify is not installed on the phone.")
+            startChecked(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(SPOTIFY))
+        }
+
+        override fun window(): Node? {
+            val s = look() // of a blocked app there are no panes
+            return panes.find { it.pkg == SPOTIFY && it.kind == Kind.APP && it.box.area > s.size.area / 3 }?.root
+        }
+
+        override fun tap(n: Node) {
+            val x = n.box.centerX
+            val y = n.box.centerY
+            // A notification can come up over it for some seconds.
+            val free = waitUntil(7000) {
+                reader.panes(reader.size(), nodes = false).find { it.box.contains(x, y) }?.let { it.pkg == SPOTIFY && it.kind == Kind.APP } == true
+            }
+            if (!free) throw PhoneError("something else on the screen covers Spotify.")
+            touch(x, y)
+        }
+
+        override fun back() { press("back") }
+        override fun type(text: String) { typeText(JSONObject().put("text", text).put("clear", true)) }
+        override fun green(box: Box) = reader.share(box) { it.isSpotifyGreen() }
+        override fun pause(ms: Long) = this@PhoneTools.pause(ms)
+        override fun now() = this@PhoneTools.now()
+    }
+
     // --- apps ---
 
     private fun apps(): List<App> {
@@ -618,6 +667,9 @@ class PhoneTools(private val service: AccessibilityService, private val store: S
     }
 }
 
+/** #1ED760, and a bit lighter or darker. */
+private fun Int.isSpotifyGreen() = Color.green(this) in 160..240 && Color.red(this) < 90 && Color.blue(this) in 50..140
+
 // --- arguments ---
 
 /** Android's optString turns a JSON null into "null". */
@@ -666,6 +718,13 @@ Start an Android intent, to land on the right screen in one step. It fills thing
 - android.intent.action.VIEW with a geo:, google.navigation: (starts navigating) or market: address
 - android.media.action.MEDIA_PLAY_FROM_SEARCH (extra query)
 """.trim()
+
+private val SONG = obj("type" to "object", "required" to JSONArray(listOf("title")), "properties" to obj(
+    "title" to prop("string", "the song's title as Spotify has it, without the artist"),
+    "artist" to prop("string", "leave it out only if you do not know it"),
+))
+
+private fun songList(description: String) = prop("array", "$description, at most $MAX_SONGS in one call").put("items", SONG)
 
 private fun obj(vararg pairs: Pair<String, Any?>) = JSONObject().apply { pairs.forEach { (k, v) -> put(k, v) } }
 
@@ -720,6 +779,14 @@ fun toolDefinitions() = JSONArray(listOf(
         "data" to prop("string", "the intent's data URI, if it has one"),
         "extras" to prop("object", "the intent's extras by full key: strings, numbers, booleans or lists"),
         "app" to prop("string", "only if a certain app must open it: its name or package"), SHOT),
+    tool("spotify_play", "Play a song in Spotify now. It finds the song by itself; do not open Spotify first. For several songs, play the first and give the others to spotify_queue.",
+        listOf("title"), "title" to prop("string", "the song's title as Spotify has it, without the artist"),
+        "artist" to prop("string", "leave it out only if you do not know it"), SHOT),
+    tool("spotify_queue", "Add songs to the Spotify queue, in this order, without interrupting what is playing, and show the queue. They come after songs queued before, " +
+        "and before the rest of the playlist or album. Without songs it only shows the queue.", listOf(), "songs" to songList("the songs to add"), SHOT),
+    tool("spotify_add_to_playlist", "Add songs to one of the user's Spotify playlists. Songs that are in it already are left as they are.", listOf("songs", "playlist"),
+        "songs" to songList("the songs to add"),
+        "playlist" to prop("string", "its name, or 'Liked Songs'. If there is none with this name, the error lists the names"), SHOT),
     tool("list_apps", "List the apps on the phone with their package names.", listOf()).readOnly(),
     tool("wait_for", "Wait until some text appears on the phone screen, or without text until the screen has changed and loaded.", listOf(),
         "text" to prop("string", "part of an element's label. Leave it out if you do not know the exact words"),
