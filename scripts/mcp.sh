@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the phone MCP server. Claude Code runs this itself; see "Claude Code MCP server" in the README.
+# Start the phone MCP server. Claude Code runs this itself; see "Quick start" in the README.
 #   mcp.sh status    is the phone paired and reachable?
 DIR="$(cd "$(dirname "$0")" && pwd)"
 # Without Apple's command line tools, /usr/bin/python3 only opens an install window.
