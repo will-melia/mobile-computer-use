@@ -28,7 +28,7 @@ private const val RANGE_INDETERMINATE = 3 // RangeInfo.RANGE_TYPE_INDETERMINATE,
 private const val PREFETCH = AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID
 
 /** Turns the live screen into the plain model of Screen.kt. Never call it on the main thread. */
-class PhoneReader(private val service: AccessibilityService) {
+class PhoneReader(private val service: AccessibilityService, private val overlay: Overlay) {
     fun size(): Box = service.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.toBox()
 
     /** The windows, front to back. Without [nodes] only whose they are, which is quick. */
@@ -107,7 +107,9 @@ class PhoneReader(private val service: AccessibilityService) {
         return if (b.isEmpty) 0.0 else hits * 4.0 / b.area
     }
 
-    private fun capture(): Bitmap {
+    private fun capture(): Bitmap = overlay.hidden(::captureScreen)
+
+    private fun captureScreen(): Bitmap {
         repeat(4) {
             try {
                 return copy(takeScreenshot() ?: return@repeat)

@@ -1,13 +1,17 @@
 package com.mobileskydive.app
 
 import android.Manifest
+import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -44,12 +49,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
     private var serviceOn by mutableStateOf(false)
+    private var microphone by mutableStateOf(false)
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,7 +68,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val dark = isSystemInDarkTheme()
             MaterialTheme(if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)) {
-                HomeScreen(store, serviceOn)
+                HomeScreen(store, serviceOn, microphone)
             }
         }
         askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -73,6 +81,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        microphone = canHear(this) // onResume also runs after the question about it
         serviceOn = getSystemService(AccessibilityManager::class.java)
             .getEnabledAccessibilityServiceList(-1)
             .any { it.resolveInfo.serviceInfo.let { s -> s.packageName == packageName } }
@@ -80,7 +89,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun HomeScreen(store: Store, serviceOn: Boolean) {
+fun HomeScreen(store: Store, serviceOn: Boolean, microphone: Boolean) {
     val context = LocalContext.current
     val server by PhoneServer.state.collectAsState()
     var enabled by remember { mutableStateOf(store.enabled) }
@@ -132,8 +141,51 @@ fun HomeScreen(store: Store, serviceOn: Boolean) {
                 Text("Only paired computers on the same Wi-Fi can connect.", style = MaterialTheme.typography.bodySmall)
             }
 
-            if (serviceOn && enabled) Computers(store, computers)
+            if (serviceOn && enabled) {
+                Talk(store, microphone)
+                Computers(store, computers)
+            }
             BlockedApps(store)
+        }
+    }
+}
+
+@Composable
+private fun Talk(store: Store, microphone: Boolean) = Section("Talk to your phone") {
+    val context = LocalContext.current
+    var key by remember { mutableStateOf(store.voiceKey) }
+    var typed by remember { mutableStateOf("") }
+    val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    if (key.isEmpty()) {
+        Text("This uses OpenRouter. Paste an API key from openrouter.ai/keys; it stays on this phone.")
+        OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), label = { Text("OpenRouter key") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+        Button({
+            store.voiceKey = typed
+            key = store.voiceKey
+            typed = ""
+        }, enabled = typed.isNotBlank()) { Text("Save") }
+    } else if (!microphone) {
+        Text("It needs the microphone, and only listens while the bubble is open.")
+        Button({ askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow the microphone") }
+        // Android stops asking after two refusals.
+        TextButton({
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        }) { Text("No question? Open the app's settings") }
+    } else {
+        Text("Open the bubble with the Talk icon among your apps, which you can put on your home screen, or from the quick settings.")
+        Text("While it is open, what you say and what is on the screen goes to OpenRouter and Microsoft or OpenAI.",
+            style = MaterialTheme.typography.bodySmall)
+        Button({ context.startActivity(Intent(context, TalkActivity::class.java)) }) { Text("Talk") }
+        Row {
+            TextButton({
+                context.getSystemService(StatusBarManager::class.java).requestAddTileService(
+                    ComponentName(context, TalkTile::class.java), "Talk", Icon.createWithResource(context, R.drawable.ic_mic), context.mainExecutor) {}
+            }) { Text("Add to quick settings") }
+            TextButton({
+                store.voiceKey = ""
+                key = ""
+            }) { Text("Change key") }
         }
     }
 }

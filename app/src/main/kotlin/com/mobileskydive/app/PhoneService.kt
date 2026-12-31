@@ -16,12 +16,14 @@ import org.json.JSONObject
 
 /**
  * The system keeps this running for as long as it is switched on in Accessibility settings.
- * It runs the tools and the MCP server while the switch in the app is on too.
+ * It runs the tools and the MCP server while the switch in the app is on too, and shows the bubble to talk to.
  */
 class PhoneService : AccessibilityService() {
     private lateinit var store: Store
     private var tools: PhoneTools? = null
     private var server: PhoneServer? = null
+    private var voice: Voice? = null
+    @Volatile private var bubble: Bubble? = null
     private val onSetting = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == Store.ENABLED) apply()
     }
@@ -36,18 +38,50 @@ class PhoneService : AccessibilityService() {
                 .apply { setSound(null, null) }
         )
         apply()
+        running = this
     }
 
     private fun apply() {
         if (!store.enabled) stop() else if (server == null) {
-            val t = PhoneTools(this, store)
+            val t = PhoneTools(this, store, BehindBubble())
             tools = t
             server = PhoneServer(this, store, Announced(t)).also { it.start() }
         }
     }
 
+    /** Opens the bubble. Once there is one it does nothing. Main thread, like all of this. */
+    fun talk() {
+        val tools = tools ?: return hangUp()
+        if (bubble != null) return
+        val new = Voice(this, store.voiceKey, tools) { mine -> mainExecutor.execute { if (voice === mine) hangUp() } }
+        voice = new
+        bubble = Bubble(this, new, retry = { closeBubble(); talk() }, end = ::hangUp)
+        new.start()
+    }
+
+    fun hangUp() {
+        closeBubble()
+        stopService(Intent(this, VoiceService::class.java))
+    }
+
+    private fun closeBubble() {
+        voice?.close()
+        bubble?.close()
+        voice = null
+        bubble = null
+    }
+
+    /** Keeps the tools clear of the bubble, if there is one. */
+    private inner class BehindBubble : Overlay {
+        override fun <T> touchThrough(from: Pair<Int, Int>, to: Pair<Int, Int>, block: () -> T) =
+            bubble.let { if (it == null) block() else it.touchThrough(from, to, block) }
+
+        override fun <T> hidden(block: () -> T) = bubble.let { if (it == null) block() else it.hidden(block) }
+    }
+
     /** Also ends a tool call that is running. */
     private fun stop() {
+        hangUp()
         tools?.close()
         server?.stop()
         tools = null
@@ -62,6 +96,7 @@ class PhoneService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        running = null
         if (::store.isInitialized) {
             store.prefs.unregisterOnSharedPreferenceChangeListener(onSetting)
             stop()
@@ -106,10 +141,16 @@ class PhoneService : AccessibilityService() {
             .build()
     }
 
-    private companion object {
-        const val CHANNEL = "using"
-        const val NOTE = 1
-        const val SHOWN_FOR = 120_000L
+    companion object {
+        /** Null while it is off in Accessibility settings. */
+        var running: PhoneService? = null
+            private set
+
+        fun canTalk(context: Context) = running != null && canHear(context) && Store(context).let { it.enabled && it.voiceKey.isNotEmpty() }
+
+        private const val CHANNEL = "using"
+        private const val NOTE = 1
+        private const val SHOWN_FOR = 120_000L
     }
 }
 

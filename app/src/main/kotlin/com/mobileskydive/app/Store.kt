@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import org.json.JSONObject
+import java.io.File
 
 /** Everything the app remembers. App-private, and excluded from backup in the manifest. */
 class Store(context: Context) {
@@ -31,6 +32,12 @@ class Store(context: Context) {
 
     @Synchronized
     fun removeComputer(tokenHash: String) = saveComputers(computers - tokenHash)
+
+    /** The OpenRouter key for talking to the phone, or "". In a file of its own, so that scripts/voice-key.sh can put it there. */
+    var voiceKey: String
+        get() = runCatching { keyFile.readText().trim() }.getOrDefault("")
+        set(v) = keyFile.writeText(v.trim())
+    private val keyFile = File(context.applicationContext.filesDir, "openrouter-key")
 
     private fun saveComputers(all: Map<String, String>) =
         prefs.edit(commit = true) { putString(COMPUTERS, JSONObject(all).toString()) }
