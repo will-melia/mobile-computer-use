@@ -368,7 +368,8 @@ def test_lock_busy_and_dead_owner(phone, client, monkeypatch):
 # --- the step log ------------------------------------------------------------
 
 def steps():
-    return [json.loads(line) for f in B.LOG_DIR.glob("*.jsonl") for line in f.read_text("utf-8").splitlines()]
+    found = [json.loads(line) for f in B.LOG_DIR.glob("*.jsonl") for line in f.read_text("utf-8").splitlines()]
+    return sorted(found, key=lambda s: s["at"])
 
 
 def test_steps_are_logged(phone, client):

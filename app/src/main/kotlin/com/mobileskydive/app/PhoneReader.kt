@@ -3,8 +3,11 @@ package com.mobileskydive.app
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityService.ScreenshotResult
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.Display
 import android.view.WindowManager
@@ -18,7 +21,6 @@ import java.util.concurrent.TimeoutException
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private const val SHOT_MAX = 1280 // longest side of a screenshot
 private const val MAX_NODES = 3000
 private const val MAX_DEPTH = 150
 private const val MAX_READ_MS = 4000
@@ -82,6 +84,9 @@ class PhoneReader(private val service: AccessibilityService) {
             // Web pages can have invisible containers with visible children, so these are kept but not shown.
             visible = n.isVisibleToUser,
             spinner = cls.endsWith("ProgressBar") && n.rangeInfo.let { it == null || it.type == RANGE_INDETERMINATE },
+            checkable = n.isCheckable,
+            selected = n.isSelected,
+            order = n.drawingOrder,
             children = children,
         )
     }
@@ -91,7 +96,7 @@ class PhoneReader(private val service: AccessibilityService) {
 
     fun isSecret(n: AccessibilityNodeInfo) = n.isPassword || isSecretField(n.inputType)
 
-    fun screenshot(): Shot = encode(capture())
+    fun screenshot(grid: Boolean): Shot = encode(capture(), grid)
 
     /** How much of this part of the screen has such a colour, 0 to 1. */
     fun share(box: Box, wanted: (Int) -> Boolean): Double {
@@ -147,14 +152,35 @@ class PhoneReader(private val service: AccessibilityService) {
         hardware?.copy(Bitmap.Config.ARGB_8888, false).also { hardware?.recycle() }
     } ?: throw PhoneError("The phone could not take a screenshot.")
 
-    private fun encode(full: Bitmap): Shot {
+    private fun encode(full: Bitmap, grid: Boolean): Shot {
         val scale = max(1f, max(full.width, full.height) / SHOT_MAX.toFloat())
         val small = Bitmap.createScaledBitmap(full, (full.width / scale).roundToInt(), (full.height / scale).roundToInt(), true)
         if (small !== full) full.recycle()
         // Android blacks out windows that forbid screenshots instead of failing.
         val black = (1..15).all { y -> (1..15).all { x -> small.getPixel(small.width * x / 16, small.height * y / 16) == Color.BLACK } }
-        val jpeg = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 75, it) }.toByteArray()
-        return Shot(jpeg, small.width, small.height, black).also { small.recycle() }
+        val shown = if (grid && !black) small.copy(Bitmap.Config.ARGB_8888, true).also { drawGrid(it); if (small !== it) small.recycle() } else small
+        val jpeg = ByteArrayOutputStream().also { shown.compress(Bitmap.CompressFormat.JPEG, 75, it) }.toByteArray()
+        return Shot(jpeg, shown.width, shown.height, black, grid && !black).also { shown.recycle() }
+    }
+
+    /** Lines every GRID px with "x,y" where they cross, in light on dark so that they show on any screen. */
+    private fun drawGrid(b: Bitmap) {
+        val canvas = Canvas(b)
+        val line = Paint().apply { strokeWidth = 1f }
+        fun lines(color: Int, shift: Float) {
+            line.color = color
+            for (x in GRID until b.width step GRID) canvas.drawLine(x + shift, 0f, x + shift, b.height.toFloat(), line)
+            for (y in GRID until b.height step GRID) canvas.drawLine(0f, y + shift, b.width.toFloat(), y + shift, line)
+        }
+        lines(Color.argb(70, 0, 0, 0), 1f)
+        lines(Color.argb(150, 255, 0, 200), 0f)
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; typeface = Typeface.DEFAULT_BOLD; color = Color.WHITE }
+        val back = Paint().apply { color = Color.argb(110, 120, 0, 90) }
+        for (y in GRID until b.height step GRID) for (x in GRID until b.width step GRID) {
+            val label = "$x,$y"
+            canvas.drawRect(x + 1f, y + 1f, x + 4f + text.measureText(label), y + 13f, back)
+            canvas.drawText(label, x + 3f, y + 11f, text)
+        }
     }
 
     private fun Rect.toBox() = Box(left, top, right, bottom)

@@ -26,11 +26,12 @@ class ScreenTest {
 
     @Test fun readsElements() {
         val s = build(chatPane, firstId = 7)
-        assertEquals(listOf("Mum", "Send a message", "btnSend", "(password field)"), s.elements.map { it.label })
+        assertEquals(listOf("Mum", "(password field)", "Send a message", "btnSend"), s.elements.map { it.label })
         assertEquals(listOf(7, 8, 9, 10), s.elements.map { it.id })
-        assertEquals("[8] Send a message (clickable, input, focused)", s.elements[1].toString())
+        assertEquals("[9] field \"Send a message\" (focused) @240,1226", s.elements[2].line(s.scale))
+        assertEquals("[10] button \"btnSend\" (no name) @528,1226", s.elements[3].line(s.scale))
         assertFalse("hunter2" in s.text())
-        assertTrue(s.text().startsWith("App: com.chat\n[7] Mum (clickable)\n"))
+        assertTrue(s.text().startsWith("App: com.chat\n[7] button \"Mum\" @288,53\n"))
     }
 
     @Test fun passwordInsideARowStaysHidden() {
@@ -84,7 +85,7 @@ class ScreenTest {
     @Test fun sensitiveTouches() {
         val s = build(chatPane)
         assertNull(s.sensitiveAt(540, 100, s.elements[0]))
-        assertEquals(3, s.sensitiveAt(994, 2306)?.id)
+        assertEquals(4, s.sensitiveAt(994, 2306)?.id)
         assertNull(s.sensitiveAt(400, 2300)) // the message field
 
         // A harmless text inside a "Delete" button, and a harmless window behind a dialog.
@@ -152,6 +153,89 @@ class ScreenTest {
         assertTrue(hollow(*bars))
         assertFalse(hollow(*bars, button("Result", box(0, 1000, 1080, 1300))))
         assertFalse(hollow(*bars, button("Map", SIZE)))
+    }
+
+    private fun text(text: String, box: Box) = Node(box, "android.widget.TextView", text)
+    private fun lines(vararg nodes: Node) = build(Pane("a", SIZE, Kind.APP, Node(SIZE, children = nodes.toList())))
+        .text().lines().drop(1).map { it.replace(Regex("\\[\\d+] | @.*"), "") }
+
+    @Test fun aRowIsNamedByItsOwnTextsAndHoldsItsButtons() {
+        val row = Node(box(0, 400, 1080, 570), clickable = true, children = listOf(
+            text("Mr. Tambourine Man", box(200, 420, 800, 480)), text("Song • Bob Dylan", box(200, 500, 800, 560)),
+            button("Add to My Library", box(980, 440, 1060, 520)), button("More options", box(850, 440, 930, 520))))
+        assertEquals(listOf("button \"Mr. Tambourine Man / Song • Bob Dylan\"", "  button \"More options\"", "  button \"Add to My Library\""), lines(row))
+    }
+
+    @Test fun sayEverythingOnce() {
+        // WhatsApp: a picture in a picture, both to be tapped, and a tab whose text is also in its description.
+        val picture = Node(box(30, 500, 160, 630), text = "Bonnie picture", clickable = true, children = listOf(button("Bonnie picture", box(30, 500, 160, 630))))
+        val chat = Node(box(0, 480, 1080, 650), clickable = true, children = listOf(picture, text("Bonnie", box(190, 500, 500, 560)), text("Thank you", box(190, 570, 500, 640))))
+        val tab = Node(box(0, 2200, 300, 2400), text = "Chats, 1 new notification", children = listOf(text("Chats", box(50, 2300, 250, 2350))))
+        val calls = arrayOf(button("Calls", box(300, 2200, 600, 2400)), text("Calls", box(350, 2300, 550, 2350)))
+        assertEquals(listOf("button \"Bonnie / Thank you\"", "  button \"Bonnie picture\"", "text \"Chats, 1 new notification\"", "button \"Calls\""), lines(chat, tab, *calls))
+        val switch = Node(box(800, 0, 1000, 100), "android.widget.Switch", "Wi-Fi", clickable = true, checkable = true)
+        assertEquals(listOf("button \"Wi-Fi / Home\"", "  switch \"Wi-Fi\" (unchecked)"),
+            lines(Node(box(0, 0, 1080, 100), clickable = true, children = listOf(text("Wi-Fi", box(0, 0, 200, 50)), text("Home", box(0, 50, 200, 100)), switch))))
+    }
+
+    @Test fun aDialogInTheWindowOfItsPage() {
+        // Chrome asks for a permission. (On the phone these two buttons are missing: Android lets apps hide them from services such as this one.)
+        val name = "patatap.com wants to control your devices"
+        val dialog = Node(box(0, 283, 1080, 2190), clickable = true, order = 33, children = listOf(Node(box(27, 1057, 1053, 1416), text = name, children = listOf(
+            Node(box(27, 1057, 1053, 1206), order = 3, children = listOf(text(name, box(90, 1104, 990, 1206)))),
+            Node(box(27, 1206, 1053, 1416), order = 6, children = listOf(button("Block", box(528, 1248, 759, 1374)), button("Allow", box(780, 1248, 1011, 1374))))))))
+        val bar = Node(box(0, 136, 1080, 286), order = 16, children = listOf(button("Back", box(0, 136, 126, 283))))
+        assertEquals(listOf("button \"Back\"", "button \"$name\"", "  button \"Block\"", "  button \"Allow\""), lines(Node(SIZE, children = listOf(bar, dialog))))
+    }
+
+    @Test fun wrappersWithoutANameAreLeftOut() {
+        fun wrap(vararg inside: Node, id: String = "") = Node(box(0, 0, 1080, 1000), "android.view.View", resId = id, clickable = true, children = inside.toList())
+        assertEquals(listOf("button \"Yes\"", "button \"No\""), lines(wrap(button("Yes", box(0, 0, 200, 100)), button("No", box(300, 0, 500, 100)))))
+        assertEquals(listOf("button \"card_root\" (no name)"), lines(wrap(id = "x:id/card_root")))
+        // Touching it might delete, so it must still be there to be refused.
+        val s = build(Pane("a", SIZE, Kind.APP, wrap(button("Delete", box(0, 0, 200, 100)))))
+        assertEquals("Delete", s.sensitiveAt(900, 900)?.label)
+    }
+
+    @Test fun whatIsUnderAPlayerIsLeftOut() {
+        val list = Node(SIZE, order = 1, children = listOf(button("Song 1", box(0, 1700, 1080, 1900)), button("Song 2", box(0, 1950, 1080, 2150))))
+        fun player(order: Int) = Node(box(0, 1940, 1080, 2160), text = "Player", clickable = true, order = order)
+        assertEquals(listOf("button \"Song 1\"", "button \"Player\""), lines(list, player(2)))
+        assertEquals(listOf("button \"Song 1\"", "button \"Player\"", "button \"Song 2\""), lines(list, player(1))) // not known what is on top
+    }
+
+    @Test fun tapsNextToWhatIsInTheWay() {
+        // A floating bubble of another app over the middle of a row.
+        val bubble = Pane("com.bubble", box(480, 950, 600, 1100), Kind.OTHER)
+        val s = build(bubble, Pane("a", SIZE, Kind.APP, Node(SIZE, children = listOf(button("Row", box(0, 1000, 1080, 1100))))))
+        val row = s.elements.single()
+        assertFalse(bubble.box.contains(row.x, row.y))
+        assertTrue(row.box.contains(row.x, row.y))
+        // The row's own button in its middle.
+        val play = Node(box(0, 0, 1080, 200), text = "Song", clickable = true, children = listOf(button("Play", box(400, 0, 700, 200))))
+        val e = build(Pane("a", SIZE, Kind.APP, play)).elements[0]
+        assertTrue(e.label == "Song" && e.x !in 400 until 700)
+    }
+
+    @Test fun followsAnElementThatMoved() {
+        fun rows(vararg names: String, top: Int = 0) = build(Pane("a", SIZE, Kind.APP, Node(SIZE, children = names.mapIndexed { i, n ->
+            Node(box(0, top + i * 200, 1080, top + i * 200 + 200), clickable = true, children = listOf(
+                text(n, box(0, top + i * 200, 500, top + i * 200 + 200)), button("More", box(900, top + i * 200, 1000, top + i * 200 + 200))))
+        })))
+        val old = rows("A", "B", "C")
+        val more = old.elements.last { it.label == "More" }
+        val new = rows("A", "B", "C", top = 90)
+        assertEquals(new.elements.last(), new.same(more, old))
+        assertNull(rows("A", "B", "D").same(more, old)) // the same place, but the button of another row
+        assertNull(rows("C", "X", "Y").same(more, old)) // another page
+        assertNull(rows("A", "B", "C", "C", top = 90).same(more, rows("A", "B", "C", "C"))) // which one?
+    }
+
+    @Test fun asksForAPictureWhenLittleCanBeRead() {
+        fun poor(vararg nodes: Node) = build(Pane("a", SIZE, Kind.APP, Node(SIZE, children = nodes.toList()))).poor
+        assertTrue(poor())
+        assertTrue(poor(Node(SIZE, "android.view.SurfaceView", clickable = true)))
+        assertFalse(poor(*Array(12) { button("Row $it", box(0, it * 200, 1080, it * 200 + 200)) }))
     }
 
     @Test fun longListsAreCut() {

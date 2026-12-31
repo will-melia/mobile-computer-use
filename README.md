@@ -24,6 +24,8 @@ Then just ask, e.g. "open Settings on my phone and tell me the Android version".
 **To stop it:** press Stop on the "Claude is using this phone" notification, or use the switch in the app.
 
 ## Muse
+**No model of its own:** Muse does all the thinking, and this app only reads the screen and taps. The same goes for Claude Code.
+
 For the Muse app on the Mac. Do steps 1 to 3 above, then run `./scripts/muse.sh setup` and paste what it prints into Muse.
 Muse asks to turn on Filesystem and to run the program; macOS may ask to let Muse use the local network.
 
@@ -47,6 +49,13 @@ Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, 
 - **Spotify:** the `spotify_` tools find a song, check title and artist, and play it, queue up to 8 or add them to a playlist, all
   in one call. `spotify_queue` without songs shows the queue. They work the Spotify app by its screens, in English, so a
   Spotify update can break them; fix that in `Spotify.kt`. No Spotify login or API key is needed.
+- **The list:** one line per element, top to bottom, such as `[12] button "More options" @475,259`. A row is named by its own
+  texts, and its buttons are indented under it. What lies hidden under something else is left out, and a tap avoids whatever
+  covers part of a button, such as a floating bubble. If a button has moved since the list was read, the tap follows it.
+- **Screenshots:** taken when asked for, and by themselves when the list says too little (games, maps, videos). They have a grid with
+  x,y written on it, to tap what is not in the list. `look` with `grid=false` gives the plain picture.
+- **Taps by x,y** must say what is there, and are refused if that sounds like sending, paying, allowing or deleting. Some buttons,
+  such as Allow in a permission dialog of Chrome, are kept out of the list by the phone. Press those yourself.
 - **Several taps at once:** `tap` takes a list of `ids`, and checks the screen before each. On a calculator `type_text` presses the keys.
 - **Loading:** every action waits up to 6 s for a screen that shows a spinner or "Loading", up to 2.5 s for one that is mostly empty.
 
