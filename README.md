@@ -75,6 +75,8 @@ Read [how it behaves](docs/how-it-behaves.md) before you rely on any of them. Th
 **You need** an Android 13+ phone, and a Mac on the same Wi-Fi with Python 3.9+, plus
 [Android Studio](https://developer.android.com/studio) to build the app.
 
+<img src="assets/app.png" alt="The Mobile Computer Use app: the on switch, Talk, paired computers and hidden apps" width="270" align="right">
+
 ```sh
 git clone https://github.com/will-melia/mobile-computer-use.git
 cd mobile-computer-use
@@ -90,6 +92,8 @@ cd mobile-computer-use
    ```
 
 `./scripts/mcp.sh status` says whether the phone can be reached.
+
+<br clear="right">
 
 ## Documentation
 
