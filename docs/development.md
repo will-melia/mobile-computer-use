@@ -40,8 +40,8 @@ The MCP server takes the same lock by itself and lets go after 60s idle, or on `
 ./scripts/on-phone.sh -n login        # screenshot named .screens/login.png
 ./scripts/on-phone.sh -- adb shell input tap 500 900   # any command, under the lock
 ```
-The lock is machine-wide (`~/.cache/mobileskydive/phone.lock`), queues callers, and self-heals if the holder dies.
+The lock is machine-wide (`~/.cache/mobile-computer-use/phone.lock`), queues callers, and self-heals if the holder dies.
 Exit code 75 = timed out waiting (raise with `-t <seconds>`). Keep each locked session short: build/install, look, done.
 
-`on-phone.sh` auto-unlocks the phone first (`scripts/unlock.sh`, PIN read from `~/.config/mobileskydive/phone-pin`, not in git).
-To set it up on another Mac: `printf '<pin>' > ~/.config/mobileskydive/phone-pin && chmod 600 ~/.config/mobileskydive/phone-pin`.
+`on-phone.sh` auto-unlocks the phone first (`scripts/unlock.sh`, PIN read from `~/.config/mobile-computer-use/phone-pin`, not in git).
+To set it up on another Mac: `printf '<pin>' > ~/.config/mobile-computer-use/phone-pin && chmod 600 ~/.config/mobile-computer-use/phone-pin`.

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "mobileSkydive"
+rootProject.name = "mobile-computer-use"
 include(":app")

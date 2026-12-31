@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import android.content.Context
 import android.content.SharedPreferences

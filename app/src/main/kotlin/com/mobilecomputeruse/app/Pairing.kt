@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import java.time.DateTimeException
 import java.time.LocalDateTime

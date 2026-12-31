@@ -24,14 +24,14 @@ Tools: `look`, `tap`, `tap_sensitive`, `type_text`, `scroll`, `swipe`, `press`, 
 - **Approval:** `tap` refuses buttons that look like send, pay, delete and so on. `tap_sensitive` does those and asks you
   every time, even in bypass mode. Buttons are recognised by their label or id, so an unlabelled one can slip through.
 - **Blocked apps:** the screens of banking, payment, password and code apps are never shown. Edit the list in the app.
-  Claude cannot see or use the mobileSkydive app itself. **But their notifications are not blocked:** Android does not say
+  Claude cannot see or use the Mobile Computer Use app itself. **But their notifications are not blocked:** Android does not say
   which app a notification belongs to, so if Claude opens the notifications it can read, say, a code from your bank.
 - **Passwords:** it does not type into password fields. If the phone is locked with a PIN, you have to unlock it.
 - **Connection:** encrypted, and only computers you paired can connect, from the local network. The Mac recognises the
-  phone by its certificate and finds it again when its address changes. The Mac's access token is in `~/.config/mobileskydive/phone.json`:
+  phone by its certificate and finds it again when its address changes. The Mac's access token is in `~/.config/mobile-computer-use/phone.json`:
   anyone with that file and on your Wi-Fi can control the phone. Remove a computer in the app to cut it off.
 - **Privacy:** what is on the phone screen goes to Anthropic as part of the chat, or to Meta if you use Muse.
 - **Step log:** every tool call is logged on the Mac with Claude's reason for it, what the phone returned and how long it
-  took, in `~/.local/state/mobileskydive/steps`, one file per session (with Muse, per step). It holds the text of your screens and what was typed,
+  took, in `~/.local/state/mobile-computer-use/steps`, one file per session (with Muse, per step). It holds the text of your screens and what was typed,
   is readable only by you, and is deleted after 30 days. Set `PHONE_LOG=off` for the MCP server to log nothing.
 - **Limits:** apps can forbid screenshots; those come back black, but their text can often still be read.

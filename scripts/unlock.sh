@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Wake the phone and enter the PIN if it is locked. No-op if already unlocked.
-# PIN is read from ~/.config/mobileskydive/phone-pin (outside the repo, chmod 600).
+# PIN is read from ~/.config/mobile-computer-use/phone-pin (outside the repo, chmod 600).
 # Note: `input text` puts the PIN briefly in the phone's process list; fine for a dev phone.
 . "$(dirname "$0")/env.sh"
-PIN_FILE="${PHONE_PIN_FILE:-$HOME/.config/mobileskydive/phone-pin}"
+PIN_FILE="${PHONE_PIN_FILE:-$HOME/.config/mobile-computer-use/phone-pin}"
 
 is_locked() {
   adb shell dumpsys trust 2>/dev/null | grep -q "deviceLocked=1" && return 0

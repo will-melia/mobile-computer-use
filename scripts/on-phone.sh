@@ -12,7 +12,7 @@
 
 . "$(dirname "$0")/env.sh"
 
-LOCK_DIR="${PHONE_LOCK_DIR:-$HOME/.cache/mobileskydive/phone.lock}"
+LOCK_DIR="${PHONE_LOCK_DIR:-$HOME/.cache/mobile-computer-use/phone.lock}"
 WAIT=900
 SHOT=latest
 while getopts "n:t:" o; do

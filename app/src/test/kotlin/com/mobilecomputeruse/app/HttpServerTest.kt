@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import org.junit.After
 import org.junit.Assert.assertArrayEquals

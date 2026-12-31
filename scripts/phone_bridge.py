@@ -32,18 +32,18 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 SCRIPTS = Path(__file__).resolve().parent
-CONFIG_DIR = Path(os.environ.get("PHONE_CONFIG_DIR") or Path.home() / ".config/mobileskydive")
+CONFIG_DIR = Path(os.environ.get("PHONE_CONFIG_DIR") or Path.home() / ".config/mobile-computer-use")
 CONFIG = CONFIG_DIR / "phone.json"
 CACHE = CONFIG_DIR / "cache.json"  # the last initialize and tools/list answers, for when the phone is off
-LOCK_DIR = Path(os.environ.get("PHONE_LOCK_DIR") or Path.home() / ".cache/mobileskydive/phone.lock")
-LOG_DIR = Path(os.environ.get("PHONE_LOG_DIR") or Path.home() / ".local/state/mobileskydive/steps")
+LOCK_DIR = Path(os.environ.get("PHONE_LOCK_DIR") or Path.home() / ".cache/mobile-computer-use/phone.lock")
+LOG_DIR = Path(os.environ.get("PHONE_LOG_DIR") or Path.home() / ".local/state/mobile-computer-use/steps")
 SHOTS = Path(os.environ.get("PHONE_SHOT_DIR") or Path.home() / "Muse/phone")  # Muse can read files in ~/Muse
 LOGGING = os.environ.get("PHONE_LOG") != "off"
 PAIR = shlex.quote(str(SCRIPTS / "pair.sh"))
 MUSE = shlex.quote(str(SCRIPTS / "muse.sh"))
 
 PORT = 8722
-SERVICE = "_mobileskydive._tcp"
+SERVICE = "_computeruse._tcp"
 VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
@@ -70,7 +70,7 @@ class NotPaired(BridgeError):
 class Unreachable(BridgeError):
     def __init__(self, detail=""):
         super().__init__("The phone cannot be reached. Ask the user to check that it is on, on the same Wi-Fi as this "
-                         "computer, and that mobileSkydive is switched on, both in the app and in Settings > Accessibility." + detail)
+                         "computer, and that Mobile Computer Use is switched on, both in the app and in Settings > Accessibility." + detail)
 
 
 class Dropped(BridgeError):
@@ -715,7 +715,7 @@ def printable(text):
 
 
 NOT_FOUND = """Could not find the phone. Check that:
-  - mobileSkydive is open on the phone, showing the pairing code
+  - Mobile Computer Use is open on the phone, showing the pairing code
   - it is switched on in Settings > Accessibility
   - the phone and this computer are on the same Wi-Fi (not a guest network or VPN)
   - macOS lets this terminal use the network: System Settings > Privacy & Security > Local Network"""

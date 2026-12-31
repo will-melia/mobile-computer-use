@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import android.accessibilityservice.AccessibilityService
 import android.app.Notification

@@ -2,7 +2,7 @@
 # Start the emulator (a window opens on your Mac) and wait until it is fully booted.
 . "$(dirname "$0")/env.sh"
 if ! adb devices | grep -q "emulator-.*device$"; then
-  nohup emulator -avd skydive -no-boot-anim -no-audio -netdelay none -netspeed full -no-snapshot-save \
+  nohup emulator -avd computeruse -no-boot-anim -no-audio -netdelay none -netspeed full -no-snapshot-save \
     > "$PROJECT_DIR/.emulator.log" 2>&1 &
   echo "starting emulator..."
 fi

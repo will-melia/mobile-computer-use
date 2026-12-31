@@ -312,11 +312,11 @@ def test_discover(tmp_path, monkeypatch):
 echo "$$" >> "$(dirname "$0")/pids"
 case "$1" in
 -B) echo 'Timestamp     A/R    Flags  if Domain               Service Type         Instance Name'
-    echo '18:45:21.213  Add        3   6 local.               _mobileskydive._tcp. Pixel 7 é.x (2)'
-    echo '18:45:21.213  Add        2  12 local.               _mobileskydive._tcp. Pixel 7 é.x (2)'
-    echo '18:45:21.214  Rmv        0   6 local.               _mobileskydive._tcp. Old' ;;
--L) [ "$2|$3|$4" = 'Pixel 7 é.x (2)|_mobileskydive._tcp|local.' ] &&
-    echo '18:45:22.725  Pixel\0327\032é\.x\032(2)._mobileskydive._tcp.local. can be reached at Android.local.:8722 (interface 6)' ;;
+    echo '18:45:21.213  Add        3   6 local.               _computeruse._tcp. Pixel 7 é.x (2)'
+    echo '18:45:21.213  Add        2  12 local.               _computeruse._tcp. Pixel 7 é.x (2)'
+    echo '18:45:21.214  Rmv        0   6 local.               _computeruse._tcp. Old' ;;
+-L) [ "$2|$3|$4" = 'Pixel 7 é.x (2)|_computeruse._tcp|local.' ] &&
+    echo '18:45:22.725  Pixel\0327\032é\.x\032(2)._computeruse._tcp.local. can be reached at Android.local.:8722 (interface 6)' ;;
 -G) [ "$2 $3" = 'v4 Android.local.' ] &&
     echo '18:45:24.229  Add  40000002       6  Android.local.                         0.0.0.0                                      1   No Such Record' &&
     echo '18:45:24.229  Add  40000002       6  Android.local.                         192.168.1.20                                 120' ;;

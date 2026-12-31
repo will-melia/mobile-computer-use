@@ -27,7 +27,7 @@ def make_cert(folder, name):
     """Returns (pem file, fingerprint)."""
     pem, key = folder / f"{name}.pem", folder / f"{name}.key"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-                    "-days", "2", "-subj", "/CN=mobileSkydive", "-keyout", key, "-out", pem],
+                    "-days", "2", "-subj", "/CN=Mobile Computer Use", "-keyout", key, "-out", pem],
                    check=True, capture_output=True)
     der = ssl.PEM_cert_to_DER_cert(pem.read_text())
     pem.write_text(pem.read_text() + key.read_text())

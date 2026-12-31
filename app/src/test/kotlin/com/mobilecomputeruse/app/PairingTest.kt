@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

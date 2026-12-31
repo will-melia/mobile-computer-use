@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import android.Manifest
 import android.app.StatusBarManager
@@ -109,10 +109,10 @@ fun HomeScreen(store: Store, serviceOn: Boolean, microphone: Boolean) {
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("mobileSkydive", style = MaterialTheme.typography.headlineMedium)
+            Text("Mobile Computer Use", style = MaterialTheme.typography.headlineMedium)
 
             if (!serviceOn) Section("One more step: turn on phone control") {
-                Text("Claude cannot use this phone yet. In the next screen choose mobileSkydive and switch it on.")
+                Text("Claude cannot use this phone yet. In the next screen choose Mobile Computer Use and switch it on.")
                 Button({
                     val name = ComponentName(context, PhoneService::class.java).flattenToString()
                     context.startActivity(

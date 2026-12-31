@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="assets/banner.png" alt="mobileSkydive: let Claude use your Android phone" width="100%">
+  <img src="assets/banner.png" alt="Mobile Computer Use: let Claude use your Android phone" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/will-melia/mobileSkydive/actions/workflows/tests.yml"><img src="https://github.com/will-melia/mobileSkydive/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/will-melia/mobile-computer-use/actions/workflows/tests.yml"><img src="https://github.com/will-melia/mobile-computer-use/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/Android-13%2B-3ddc84?logo=android&logoColor=white" alt="Android 13 or newer">
   <img src="https://img.shields.io/badge/MCP-server-c026d3" alt="MCP server">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-**mobileSkydive lets [Claude Code](https://claude.com/claude-code), or Meta's Muse app, on your Mac control your Android phone:**
+**Mobile Computer Use lets [Claude Code](https://claude.com/claude-code), or Meta's Muse app, on your Mac control your Android phone:**
 read the screen, tap, type, swipe and open apps.
 
 It is an Android app with an MCP server inside. It works through Android's accessibility service and is reached over your own
@@ -41,7 +41,7 @@ flowchart LR
         M[Muse app] -->|one command at a time| B
     end
     subgraph Phone[Android phone]
-        A[mobileSkydive app] -->|accessibility service| S[Your apps]
+        A[Mobile Computer Use app] -->|accessibility service| S[Your apps]
     end
     B <-->|encrypted, local Wi-Fi| A
 ```
@@ -75,15 +75,13 @@ Read [how it behaves](docs/how-it-behaves.md) before you rely on any of them. Th
 **You need** an Android 13+ phone, and a Mac on the same Wi-Fi with Python 3.9+, plus
 [Android Studio](https://developer.android.com/studio) to build the app.
 
-<img src="assets/app.png" alt="The mobileSkydive app: the on switch, Talk, paired computers and hidden apps" width="270" align="right">
-
 ```sh
-git clone https://github.com/will-melia/mobileSkydive.git
-cd mobileSkydive
+git clone https://github.com/will-melia/mobile-computer-use.git
+cd mobile-computer-use
 ```
 
 1. **Install the app.** With USB or wireless debugging on: `./scripts/run.sh`. Turn debugging off afterwards.
-2. **Switch it on.** In the app, tap **Open Accessibility settings** and enable mobileSkydive.
+2. **Switch it on.** In the app, tap **Open Accessibility settings** and enable Mobile Computer Use.
 3. **Pair your Mac.** In the app, tap **Pair a computer**, then run `./scripts/pair.sh` and type the code.
    If the phone is not found, add the address shown in the app: `./scripts/pair.sh 192.168.1.20`.
 4. **Connect Claude Code**, once for every project:
@@ -92,8 +90,6 @@ cd mobileSkydive
    ```
 
 `./scripts/mcp.sh status` says whether the phone can be reached.
-
-<br clear="right">
 
 ## Documentation
 

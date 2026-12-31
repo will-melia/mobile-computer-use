@@ -4,7 +4,7 @@
 
 A bubble on the phone that you talk to, and that does things on the phone while you talk. It needs no Mac.
 1. In the app, under **Talk to your phone**, paste an [OpenRouter key](https://openrouter.ai/keys) and allow the microphone.
-   Or put the key in `~/.config/mobileskydive/openrouter-key` on the Mac and run `./scripts/voice-key.sh`.
+   Or put the key in `~/.config/mobile-computer-use/openrouter-key` on the Mac and run `./scripts/voice-key.sh`.
 2. Tap the **Talk** icon among your apps, which you can put on the home screen, or the Talk tile in the quick settings.
 
 - **Talking:** just talk, also while it is working or speaking: ask something else, change the task, or say "stop". Say goodbye or

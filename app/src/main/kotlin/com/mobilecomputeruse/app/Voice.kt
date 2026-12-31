@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import android.content.Context
 import android.os.SystemClock
@@ -158,7 +158,7 @@ class Voice(context: Context, private val key: String, private val tools: PhoneT
             Log.w("Voice", "Connection failed, HTTP ${response?.code}", t)
             inLoop {
                 fail(when (response?.code) {
-                    401 -> "OpenRouter does not accept the key. Change it in the mobileSkydive app."
+                    401 -> "OpenRouter does not accept the key. Change it in the Mobile Computer Use app."
                     402 -> NO_CREDIT
                     403 -> "This OpenRouter key may not use realtime voice."
                     429, 502, 503, 504 -> "The voice service is busy. Try again in a moment."

@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.mobileskydive.app"
+    namespace = "com.mobilecomputeruse.app"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
-        applicationId = "com.mobileskydive.app"
+        applicationId = "com.mobilecomputeruse.app"
         minSdk = 33
         targetSdk = 36
         versionCode = 1

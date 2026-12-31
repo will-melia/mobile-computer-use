@@ -28,7 +28,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="mobileSkydive"
+        android:label="Mobile Computer Use"
         android:theme="@style/Theme.App">
         <activity
             android:name=".MainActivity"
@@ -43,7 +43,7 @@
         <service
             android:name=".PhoneService"
             android:exported="false"
-            android:label="mobileSkydive"
+            android:label="Mobile Computer Use"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

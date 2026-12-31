@@ -1,4 +1,4 @@
-# mobileSkydive
+# Mobile Computer Use
 
 Read [docs/development.md](docs/development.md) before changing code.
 

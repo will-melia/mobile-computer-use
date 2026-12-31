@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,13 +40,13 @@ class RulesTest {
 
     @Test fun blockedApps() {
         val parts = Store.DEFAULT_BLOCKED.split(" ")
-        fun blocked(p: String) = isBlocked(p, parts, "com.mobileskydive.app")
+        fun blocked(p: String) = isBlocked(p, parts, "com.mobilecomputeruse.app")
         for (p in listOf(
             "com.starlingbank.android", "uk.co.hsbc.hsbcukmobilebanking", "com.avuscapital.trading212", "com.x.BANK",
-            "com.google.android.apps.authenticator2", "com.google.android.apps.walletnfcrel", "com.mobileskydive.app",
+            "com.google.android.apps.authenticator2", "com.google.android.apps.walletnfcrel", "com.mobilecomputeruse.app",
         )) assertTrue(p, blocked(p))
         for (p in listOf("com.whatsapp", "com.android.settings", "com.google.android.gm")) assertFalse(p, blocked(p))
-        assertTrue(isBlocked("com.mobileskydive.app", emptyList(), "com.mobileskydive.app"))
+        assertTrue(isBlocked("com.mobilecomputeruse.app", emptyList(), "com.mobilecomputeruse.app"))
     }
 
     @Test fun textFields() {

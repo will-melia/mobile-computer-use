@@ -1,4 +1,4 @@
-package com.mobileskydive.app
+package com.mobilecomputeruse.app
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -63,7 +63,7 @@ class PhoneTools(private val service: AccessibilityService, private val store: S
 
     @Suppress("DEPRECATION") // the only kind that can turn the screen on without an activity
     private val screenOn = power.newWakeLock(
-        PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "mobileskydive:phone",
+        PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "mobilecomputeruse:phone",
     ).apply { setReferenceCounted(false) }
 
     private val lock = Any()
